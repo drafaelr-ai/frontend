@@ -17,6 +17,8 @@ export default function SolicitacaoDetalhe({ solicitacaoId, user, obras, onVolta
     const [cotSelecionada, setCotSelecionada] = useState(null);
     const [rejeitando, setRejeitando] = useState(false);
     const [motivo, setMotivo] = useState('');
+    const [justificando, setJustificando] = useState(false);
+    const [justificativa, setJustificativa] = useState('');
     const [atendendo, setAtendendo] = useState(iniciarAtendimento);
     const [dataAtendimento, setDataAtendimento] = useState(getTodayString());
     const [obsAtendimento, setObsAtendimento] = useState('');
@@ -101,6 +103,23 @@ export default function SolicitacaoDetalhe({ solicitacaoId, user, obras, onVolta
             await carregar();
         } catch (e) {
             notify.error(e.message || 'Erro ao rejeitar.');
+        } finally { setAgindo(false); }
+    };
+
+    const justificarRejeicao = async () => {
+        if (!justificativa.trim()) {
+            notify.warning('Explique por que a solicitação deve ser reconsiderada.');
+            return;
+        }
+        setAgindo(true);
+        try {
+            await solicitacoesApi.justificarRejeicao(s.id, justificativa.trim());
+            notify.success('Justificativa enviada — a solicitação voltou para aprovação.');
+            setJustificando(false);
+            setJustificativa('');
+            await carregar();
+        } catch (e) {
+            notify.error(e.message || 'Erro ao enviar a justificativa.');
         } finally { setAgindo(false); }
     };
 
@@ -255,11 +274,26 @@ export default function SolicitacaoDetalhe({ solicitacaoId, user, obras, onVolta
                             <span>Solicitante: <b>{s.solicitante_nome}</b></span>
                             <span>Solicitada em: <b>{dataHoraBR(s.data_criacao)}</b></span>
                             <span>Necessidade: <b>{dataBR(s.data_necessidade)}</b></span>
-                            {s.aprovador_nome && <span>Decisão: <b>{s.aprovador_nome}</b> em <b>{dataHoraBR(s.data_decisao)}</b></span>}
+                            {s.status === 'Aprovada' && s.aprovador_nome && <span>Aprovada por: <b>{s.aprovador_nome}</b> em <b>{dataHoraBR(s.data_decisao)}</b></span>}
                         </div>
                         {s.observacao && <div className="solc-hint"><i className="ti ti-note" /> {s.observacao}</div>}
-                        {s.status === 'Rejeitada' && s.motivo_rejeicao && (
-                            <div className="solc-motivo"><i className="ti ti-x" /> Motivo: {s.motivo_rejeicao}</div>
+                        {s.motivo_rejeicao && (
+                            <div className="solc-motivo">
+                                <i className="ti ti-x" />
+                                <span>
+                                    <b>Recusa{ s.rejeitado_por_nome ? ` por ${s.rejeitado_por_nome}` : ''}:</b> {s.motivo_rejeicao}
+                                    {s.data_rejeicao && <> · {dataHoraBR(s.data_rejeicao)}</>}
+                                </span>
+                            </div>
+                        )}
+                        {s.justificativa_rejeicao && (
+                            <div className="solc-hint">
+                                <i className="ti ti-message-circle" />
+                                <span>
+                                    <b>Justificativa enviada{ s.justificada_por_nome ? ` por ${s.justificada_por_nome}` : ''}:</b> {s.justificativa_rejeicao}
+                                    {s.data_justificativa && <> · {dataHoraBR(s.data_justificativa)}</>}
+                                </span>
+                            </div>
                         )}
                         {['Aprovada', 'Atendida'].includes(s.status) && s.pagamento_futuro_id && (
                             <div className="solc-hint">
@@ -304,6 +338,11 @@ export default function SolicitacaoDetalhe({ solicitacaoId, user, obras, onVolta
                                 <i className="ti ti-rotate-2" /> Devolver p/ cotação
                             </button>
                         )}
+                        {s.pode_justificar_rejeicao && !justificando && (
+                            <button className="solc-btn solc-btn-primary solc-btn-sm" onClick={() => setJustificando(true)} disabled={agindo}>
+                                <i className="ti ti-message-circle" /> Justificar e reenviar
+                            </button>
+                        )}
                         {s.status === 'Aprovada' && s.pode_atender && (
                             <button
                                 className="solc-btn solc-btn-primary solc-btn-sm"
@@ -337,6 +376,32 @@ export default function SolicitacaoDetalhe({ solicitacaoId, user, obras, onVolta
                         )}
                     </div>
                 </div>
+
+                {justificando && (
+                    <div className="solc-atender-form" style={{ marginTop: 'var(--space-4)' }}>
+                        <div className="solc-field">
+                            <label htmlFor={`solc-justificativa-rejeicao-${s.id}`}>Justificativa para nova aprovação *</label>
+                            <textarea
+                                id={`solc-justificativa-rejeicao-${s.id}`}
+                                className="solc-inp" rows={3} maxLength={1000}
+                                value={justificativa}
+                                onChange={e => setJustificativa(e.target.value)}
+                                placeholder="Explique o motivo, a urgência ou o ajuste feito para que o aprovador reavalie a solicitação"
+                            />
+                        </div>
+                        <div className="solc-hint">
+                            <i className="ti ti-info-circle" /> A solicitação mantém as cotações e volta a aguardar aprovação.
+                        </div>
+                        <div className="solc-card-actions" style={{ justifyContent: 'flex-end' }}>
+                            <button className="solc-btn solc-btn-text" onClick={() => { setJustificando(false); setJustificativa(''); }} disabled={agindo}>
+                                Cancelar
+                            </button>
+                            <button className="solc-btn solc-btn-primary" onClick={justificarRejeicao} disabled={agindo}>
+                                <i className="ti ti-send" /> Reenviar para aprovação
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {atendendo && (
                     <div className="solc-atender-form">

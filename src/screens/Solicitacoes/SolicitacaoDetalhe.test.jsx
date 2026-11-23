@@ -5,7 +5,7 @@ import { solicitacoesApi } from './solicitacoesApi';
 
 jest.mock('./solicitacoesApi', () => ({
     solicitacoesApi: {
-        detalhe: jest.fn(), atender: jest.fn(), exportar: jest.fn(), arquivoCotacao: jest.fn(),
+        detalhe: jest.fn(), atender: jest.fn(), exportar: jest.fn(), arquivoCotacao: jest.fn(), justificarRejeicao: jest.fn(),
     },
 }));
 
@@ -175,5 +175,46 @@ describe('SolicitacaoDetalhe', () => {
         await waitFor(() => expect(solicitacoesApi.arquivoCotacao).toHaveBeenCalledWith(18, 91, 1));
         expect(window.open).toHaveBeenNthCalledWith(1, 'https://storage/parte-1', '_blank', 'noopener');
         expect(window.open).toHaveBeenNthCalledWith(2, 'https://storage/parte-2', '_blank', 'noopener');
+    });
+
+    it('permite ao solicitante justificar uma recusa e reenviar para aprovação', async () => {
+        const rejeitada = {
+            id: 29,
+            obra_id: 1,
+            obra_nome: 'Alphaville',
+            solicitante_id: 3,
+            solicitante_nome: 'Diego',
+            data_criacao: '2026-11-20T10:20:00',
+            tipo: 'Material',
+            status: 'Rejeitada',
+            motivo_rejeicao: 'Acrescentar a urgência da compra.',
+            rejeitado_por_nome: 'Aprovador',
+            data_rejeicao: '2026-11-21T10:20:00',
+            itens: [{ id: 1, descricao: 'Cimento', quantidade: 50, unidade: 'sc' }],
+            cotacoes: [{ id: 9, fornecedor: 'Fornecedor', valor_total: 300 }],
+            pode_justificar_rejeicao: true,
+            token_publico: 'token-publico',
+        };
+        solicitacoesApi.detalhe.mockResolvedValue(rejeitada);
+        solicitacoesApi.justificarRejeicao.mockResolvedValue({ ...rejeitada, status: 'Aguardando aprovação' });
+
+        render(
+            <SolicitacaoDetalhe
+                solicitacaoId={29}
+                user={{ id: 3, role: 'comum' }}
+                obras={[{ id: 1, nome: 'Alphaville' }]}
+                onVoltar={jest.fn()}
+            />
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Justificar e reenviar' }));
+        fireEvent.change(screen.getByLabelText('Justificativa para nova aprovação *'), {
+            target: { value: 'O material é necessário para concluir a concretagem nesta semana.' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Reenviar para aprovação' }));
+
+        await waitFor(() => expect(solicitacoesApi.justificarRejeicao).toHaveBeenCalledWith(
+            29, 'O material é necessário para concluir a concretagem nesta semana.'
+        ));
     });
 });

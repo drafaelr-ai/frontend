@@ -90,6 +90,10 @@ export const solicitacoesApi = {
         fetchWithAuth(`${base}/${id}/rejeitar`, {
             method: 'POST', body: JSON.stringify({ motivo }),
         }).then(j),
+    justificarRejeicao: (id, justificativa) =>
+        fetchWithAuth(`${base}/${id}/justificar-rejeicao`, {
+            method: 'PATCH', body: JSON.stringify({ justificativa }),
+        }).then(j),
     // aprovador desfaz a aprovação: Aprovada -> Em cotação (remove o PF Previsto)
     devolver: (id) =>
         fetchWithAuth(`${base}/${id}/devolver`, { method: 'PATCH' }).then(j),
