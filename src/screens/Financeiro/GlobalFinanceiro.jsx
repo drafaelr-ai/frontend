@@ -22,16 +22,29 @@ function getFinancialSummary(row) {
     };
 }
 
-function getDueSummary(row) {
-    return {
-        overdue: row.valor_vencido ?? row.total_vencido ?? 0,
-        dueThisMonth: row.valor_a_vencer_mes ?? row.total_a_vencer_mes ?? 0,
-    };
+function getDueByWork(home) {
+    // A previsão da home traz a lista completa até o fim da competência.
+    // O status da API diferencia vencidos, vencimentos de hoje e futuros.
+    const items = home?.kpis?.previsao_pagar?.itens;
+    if (!Array.isArray(home?.obras) || !Array.isArray(items)) {
+        throw new Error('Previsão de vencimentos indisponível.');
+    }
+
+    const byWork = new Map(home.obras.map(obra => [obra.id, { overdue: 0, dueThisMonth: 0 }]));
+    for (const item of items) {
+        const due = byWork.get(item.origem_id);
+        if (!due) continue;
+        if (!Number.isFinite(item.valor)) throw new Error('Valor de vencimento inválido.');
+        if (item.situacao === 'vencido') due.overdue += item.valor;
+        if (['vence_hoje', 'a_vencer'].includes(item.situacao)) due.dueThisMonth += item.valor;
+    }
+    return byWork;
 }
 
 export default function GlobalFinanceiro() {
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [dueUnavailable, setDueUnavailable] = useState(false);
     const [search, setSearch] = useState('');
     const [showNewPayment, setShowNewPayment] = useState(false);
     const [selectedObraId, setSelectedObraId] = useState('');
@@ -40,21 +53,33 @@ export default function GlobalFinanceiro() {
 
     const loadRows = useCallback(async () => {
         setLoading(true);
+        const dueRequest = fetchWithAuth(`${API_URL}/home/obras`)
+            .then(async response => {
+                if (!response.ok) throw new Error('Falha ao consultar os vencimentos.');
+                return getDueByWork(await response.json());
+            })
+            .catch(() => null);
+
         try {
             const obrasResponse = await fetchWithAuth(`${API_URL}/obras?mostrar_concluidas=true&incluir_arquivadas=true`);
             if (!obrasResponse.ok) throw new Error('Não foi possível carregar as obras.');
             const payload = await obrasResponse.json();
             const obras = Array.isArray(payload) ? payload : (payload.obras || []);
-            const details = await Promise.allSettled(obras.map(async obra => {
+            const detailsRequest = Promise.allSettled(obras.map(async obra => {
                 const response = await fetchWithAuth(`${API_URL}/obras/${obra.id}`);
                 if (!response.ok) throw new Error(`Falha ao carregar ${obra.nome}`);
                 return response.json();
             }));
+            const [details, dueByWork] = await Promise.all([detailsRequest, dueRequest]);
+            setDueUnavailable(!dueByWork);
             setRows(obras.map((obra, index) => ({
                 ...obra,
                 detail: details[index].status === 'fulfilled' ? details[index].value : null,
+                due: (obra.arquivada || obra.concluida) ? null : dueByWork?.get(obra.id),
             })));
         } catch (error) {
+            setDueUnavailable(true);
+            setRows(previous => previous.map(row => ({ ...row, due: null })));
             notify.error(error.message || 'Erro ao carregar o painel financeiro.');
         } finally {
             setLoading(false);
@@ -153,6 +178,13 @@ export default function GlobalFinanceiro() {
         return acc;
     }, { budget: 0, paid: 0, pending: 0, extras: 0 }), [rows]);
 
+    const totalVencido = useMemo(() => {
+        if (dueUnavailable) return null;
+        const obrasEmAcompanhamento = rows.filter(row => !row.arquivada && !row.concluida);
+        if (obrasEmAcompanhamento.some(row => !row.due)) return null;
+        return obrasEmAcompanhamento.reduce((total, row) => total + row.due.overdue, 0);
+    }, [rows, dueUnavailable]);
+
     return (
         <div className="fin-global-root">
             <DashboardHeader />
@@ -184,6 +216,11 @@ export default function GlobalFinanceiro() {
                     <article><i className="ti ti-clipboard-data" /><span>Orçamento das obras</span><strong>{formatCurrency(totals.budget)}</strong></article>
                     <article><i className="ti ti-circle-check" /><span>Total pago</span><strong>{formatCurrency(totals.paid)}</strong></article>
                     <article><i className="ti ti-calendar-dollar" /><span>Liberado e previsto</span><strong>{formatCurrency(totals.pending)}</strong></article>
+                    <article className={totalVencido > 0 ? 'fin-global-kpi--overdue' : undefined}>
+                        <i className="ti ti-alert-circle" aria-hidden="true" />
+                        <span>Total vencido</span>
+                        <strong>{loading ? '…' : totalVencido == null ? '—' : formatCurrency(totalVencido)}</strong>
+                    </article>
                     <article><i className="ti ti-receipt" /><span>Fora da planilha</span><strong>{formatCurrency(totals.extras)}</strong></article>
                 </section>
 
@@ -192,13 +229,19 @@ export default function GlobalFinanceiro() {
                         <div><span className="fin-global-eyebrow">Acesso rápido por obra</span><h2>Financeiro por obra</h2><p>Valores vencidos e a vencer no mês sem abrir a obra.</p></div>
                         <strong>{filteredRows.length}</strong>
                     </div>
+                    {!loading && totalVencido == null && (
+                        <p className="fin-global-due-notice" role="status">Não foi possível consultar todos os vencimentos agora.</p>
+                    )}
                     {loading ? (
                         <div className="fin-global-empty"><i className="ti ti-loader-2" /><p>Consolidando os pagamentos...</p></div>
                     ) : filteredRows.length ? (
                         <div className="fin-global-list">
                             {filteredRows.map(row => {
                                 const summary = getFinancialSummary(row);
-                                const due = getDueSummary(row);
+                                const due = row.due;
+                                const dueNote = row.arquivada || row.concluida
+                                    ? 'Fora da previsão ativa'
+                                    : 'Vencimentos indisponíveis';
                                 const percent = summary.orcamento_total > 0
                                     ? summary.valores_pagos / summary.orcamento_total * 100
                                     : 0;
@@ -215,9 +258,10 @@ export default function GlobalFinanceiro() {
                                             </span>
                                             <i className="ti ti-chevron-right" />
                                         </button>
-                                        <div className="fin-work-due" aria-label={`Vencimentos de ${row.nome}`}>
-                                            <div className="fin-work-due__overdue"><small>Vencido</small><strong>{formatCurrency(due.overdue)}</strong></div>
-                                            <div className="fin-work-due__month"><small>A vencer no mês</small><strong>{formatCurrency(due.dueThisMonth)}</strong></div>
+                                        <div className={`fin-work-due${due ? '' : ' fin-work-due--unavailable'}`} aria-label={`Vencimentos de ${row.nome}`}>
+                                            <div className="fin-work-due__overdue"><small>Vencido</small><strong>{due ? formatCurrency(due.overdue) : '—'}</strong></div>
+                                            <div className="fin-work-due__month"><small>A vencer no mês</small><strong>{due ? formatCurrency(due.dueThisMonth) : '—'}</strong></div>
+                                            {!due && <small className="fin-work-due__note">{dueNote}</small>}
                                         </div>
                                         <div className="fin-work-links" aria-label={`Atalhos financeiros de ${row.nome}`}>
                                             <button onClick={() => openWork(row.id, 'financeiro')}><i className="ti ti-calendar-dollar" /> Cronograma</button>

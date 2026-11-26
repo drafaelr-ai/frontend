@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import GlobalFinanceiro from './GlobalFinanceiro';
 import { fetchWithAuth } from '../../auth/fetchWithAuth';
 
@@ -14,18 +14,27 @@ describe('GlobalFinanceiro', () => {
     });
 
     it('consolida os valores e preserva os atalhos financeiros por obra', async () => {
-        fetchWithAuth
-            .mockResolvedValueOnce({
-                ok: true,
-                json: async () => [{
-                    id: 2,
-                    nome: 'Alphaville',
-                    cliente: 'PB',
-                    valor_vencido: 48427.11,
-                    valor_a_vencer_mes: 86940,
-                }],
-            })
-            .mockResolvedValueOnce({
+        const obras = [
+            { id: 2, nome: 'Alphaville', cliente: 'PB' },
+            { id: 3, nome: 'Reserva' },
+            { id: 4, nome: 'Obra sem pendências' },
+            { id: 5, nome: 'Obra antiga', concluida: true },
+        ];
+        fetchWithAuth.mockImplementation(async url => {
+            if (url.endsWith('/home/obras')) {
+                return { ok: true, json: async () => ({
+                    obras: obras.slice(0, 3),
+                    kpis: { previsao_pagar: { itens: [
+                        { origem_id: 2, valor: 48427.11, situacao: 'vencido' },
+                        { origem_id: 2, valor: 1000, situacao: 'vence_hoje' },
+                        { origem_id: 2, valor: 85940, situacao: 'a_vencer' },
+                        { origem_id: 3, valor: 1000, situacao: 'vencido' },
+                    ] } },
+                }) };
+            }
+            if (url.includes('/obras?')) return { ok: true, json: async () => obras };
+            if (!url.endsWith('/obras/2')) return { ok: true, json: async () => ({ sumarios: {} }) };
+            return {
                 ok: true,
                 json: async () => ({
                     sumarios: {
@@ -35,18 +44,28 @@ describe('GlobalFinanceiro', () => {
                         despesas_extras: 153687.95,
                     },
                 }),
-            });
+            };
+        });
 
         render(<GlobalFinanceiro />);
 
         expect(await screen.findByRole('heading', { name: 'Painel financeiro' })).toBeInTheDocument();
         expect(await screen.findByText('Alphaville')).toBeInTheDocument();
         expect(screen.getByText('R$ 3.474.129,05')).toBeInTheDocument();
-        expect(screen.getByText('R$ 48.427,11')).toBeInTheDocument();
-        expect(screen.getByText('R$ 86.940,00')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Cronograma/i })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Boletos/i })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Caixa/i })).toBeInTheDocument();
+        const alphaville = within(screen.getByLabelText('Vencimentos de Alphaville'));
+        expect(alphaville.getByText('R$ 48.427,11')).toBeInTheDocument();
+        expect(alphaville.getByText('R$ 86.940,00')).toBeInTheDocument();
+        expect(within(screen.getByLabelText('Vencimentos de Obra sem pendências')).getAllByText('R$ 0,00')).toHaveLength(2);
+        expect(within(screen.getByLabelText('Vencimentos de Obra antiga')).getByText('Fora da previsão ativa')).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'Resumo financeiro' })).toHaveTextContent('Total vencidoR$ 49.427,11');
+        const atalhos = within(screen.getByLabelText('Atalhos financeiros de Alphaville'));
+        expect(atalhos.getByRole('button', { name: /Cronograma/i })).toBeInTheDocument();
+        expect(atalhos.getByRole('button', { name: /Boletos/i })).toBeInTheDocument();
+        expect(atalhos.getByRole('button', { name: /Caixa/i })).toBeInTheDocument();
+
+        fireEvent.change(screen.getByRole('textbox', { name: 'Buscar obra no financeiro' }), { target: { value: 'Reserva' } });
+        expect(screen.queryByText('Alphaville')).not.toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'Resumo financeiro' })).toHaveTextContent('Total vencidoR$ 49.427,11');
     });
 
     it('mantém obras arquivadas no financeiro mesmo quando o detalhe não carrega', async () => {
@@ -83,6 +102,10 @@ describe('GlobalFinanceiro', () => {
         expect(await screen.findByText('Obra Histórica')).toBeInTheDocument();
         expect(screen.getByText('Arquivada')).toBeInTheDocument();
         expect(screen.getByText('R$ 4.200,00')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Não foi possível consultar todos os vencimentos');
+        expect(screen.getByRole('region', { name: 'Resumo financeiro' })).toHaveTextContent('Total vencido—');
+        expect(within(screen.getByLabelText('Vencimentos de Alphaville')).getByText('Vencimentos indisponíveis')).toBeInTheDocument();
+        expect(within(screen.getByLabelText('Vencimentos de Obra Histórica')).getByText('Fora da previsão ativa')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /Novo lançamento/i }));
         expect(screen.queryByRole('option', { name: /Obra Histórica/i })).not.toBeInTheDocument();
