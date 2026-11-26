@@ -1,0 +1,16 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="&#195;&#141;cone / package" clip-path="url(#clip0_0_145)">
+<g id="Vector">
+</g>
+<path id="Vector_2" d="M10 2.5L16.6667 6.25V13.75L10 17.5L3.33333 13.75V6.25L10 2.5Z" stroke-width="1.66667" stroke-linecap="round" stroke-linejoin="round" stroke="#354B46"/>
+<path id="Vector_3" d="M10 10L16.6667 6.25" stroke-width="1.66667" stroke-linecap="round" stroke-linejoin="round" stroke="#354B46"/>
+<path id="Vector_4" d="M10 10V17.5" stroke-width="1.66667" stroke-linecap="round" stroke-linejoin="round" stroke="#354B46"/>
+<path id="Vector_5" d="M10 10L3.33333 6.25" stroke-width="1.66667" stroke-linecap="round" stroke-linejoin="round" stroke="#354B46"/>
+<path id="Vector_6" d="M13.3333 4.375L6.66667 8.125" stroke-width="1.66667" stroke-linecap="round" stroke-linejoin="round" stroke="#354B46"/>
+</g>
+<defs>
+<clipPath id="clip0_0_145">
+<rect width="20" height="20" fill="white"/>
+</clipPath>
+</defs>
+</svg>

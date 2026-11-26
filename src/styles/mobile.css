@@ -25,7 +25,7 @@ body.platform-ios {
 .platform-ios .wnb-logo,
 .platform-ios .toolbar-btn,
 .platform-ios .menu-dropdown-item,
-.platform-ios .ms-row-card,
+.platform-ios .ms-shortcut,
 .platform-ios .ms-hero-card {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
@@ -78,7 +78,7 @@ body.platform-ios {
     padding-top: env(safe-area-inset-top, 0px);
 }
 
-/* Seletor de módulos (fundo navy ocupa a tela toda) */
+/* Seletor de módulos (o fundo ocupa também as áreas seguras) */
 .platform-ios .ms-screen {
     padding-top: calc(20px + env(safe-area-inset-top, 0px)) !important;
     padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;

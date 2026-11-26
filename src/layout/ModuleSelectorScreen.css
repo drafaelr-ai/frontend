@@ -1,59 +1,385 @@
-.ms-body {
-    display: flex;
-    gap: 16px;
-    width: 100%;
-    max-width: 1400px;
-    align-items: stretch;
+.ms-screen {
+    --ms-page: #f5f3ee;
+    --ms-surface: #fffefb;
+    --ms-border: #dddcd3;
+    --ms-ink: #202c29;
+    --ms-muted: #53615a;
+    --ms-hero: #e5ebe4;
+    --ms-hero-border: #d5dfd4;
+    --ms-accent: #25564f;
+    --ms-accent-hover: #1d463f;
+    --ms-icon-bg: #d4e1db;
+    --ms-danger: #982d39;
+    --ms-danger-bg: #f9e6e5;
+
+    min-height: 100vh;
+    background: var(--ms-page);
+    color: var(--ms-ink);
+    font-family: var(--font-sans);
 }
+
+.ms-shell {
+    display: grid;
+    gap: var(--space-6);
+    max-width: 1082px;
+    margin-inline: auto;
+    padding: 12px 40px 34px;
+    box-sizing: border-box;
+}
+
+.ms-header,
+.ms-header-actions,
+.ms-hero-top,
+.ms-attention-head,
+.ms-attention-toolbar {
+    display: flex;
+    align-items: center;
+}
+
+.ms-header {
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 63px;
+    border-bottom: 1px solid var(--ms-border);
+}
+
+.ms-wordmark {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.9px;
+}
+
+.ms-header-actions { gap: var(--space-3); min-width: 0; }
+
+.ms-notif .nd-bell {
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--ms-icon-bg);
+}
+
+.ms-notif .nd-bell:hover { background: var(--ms-hero-border); }
+
+.ms-account, .ms-export { position: relative; }
+
+.ms-account summary {
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    border-radius: 8px;
+    list-style: none;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.ms-account summary::-webkit-details-marker { display: none; }
+.ms-account summary:hover { color: var(--ms-accent); text-decoration: underline; }
+
+.ms-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 101;
+    min-width: 212px;
+    padding: 6px;
+    background: var(--ms-surface);
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-popup);
+}
+
+.ms-popover > button {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    min-height: 38px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ms-ink);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ms-popover > button:hover:not(:disabled) {
+    background: var(--ms-hero);
+    color: var(--ms-accent);
+}
+
+.ms-screen :is(button, summary):focus-visible {
+    outline: 2px solid var(--ms-accent);
+    outline-offset: 3px;
+}
+
+.ms-welcome h1,
+.ms-hero-copy h2,
+.ms-attention-copy h2,
+.ms-welcome p,
+.ms-hero-copy p,
+.ms-attention-copy p {
+    margin: 0;
+}
+
+.ms-welcome h1 {
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -1.2px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.ms-welcome p {
+    margin-top: 6px;
+    color: var(--ms-muted);
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.ms-body {
+    display: grid;
+    grid-template-columns: minmax(0, 402fr) minmax(0, 588fr);
+    gap: var(--space-3);
+    align-items: start;
+}
+
+.ms-body--solo { grid-template-columns: minmax(0, 402px); }
 
 .ms-hero-card {
-    flex: 1 1 380px;
-    min-width: 320px;
-}
-
-.ms-hero-card--solo {
-    max-width: 480px;
-    margin: 0 auto;
-}
-
-.ms-rows-col {
-    flex: 1 1 380px;
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    min-width: 280px;
+    justify-content: space-between;
+    gap: var(--space-6);
+    box-sizing: border-box;
+    min-height: 352px;
+    padding: var(--space-6);
+    border: 1px solid var(--ms-hero-border);
+    border-radius: 18px;
+    background: var(--ms-hero);
 }
 
-.ms-row-card {
-    transition: background var(--transition-fast, 0.15s ease), border-color var(--transition-fast, 0.15s ease), transform var(--transition-fast, 0.15s ease);
+.ms-hero-top { justify-content: space-between; gap: var(--space-2); }
+
+.ms-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--ms-icon-bg);
 }
 
-.ms-row-card:hover {
-    transform: translateY(-2px);
+.ms-icon--hero { width: 52px; height: 52px; }
+
+.ms-overdue {
+    align-self: flex-start;
+    width: fit-content;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: var(--ms-danger-bg);
+    color: var(--ms-danger);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
 }
 
-@media (max-width: 760px) {
-    .ms-body {
-        flex-direction: column;
-    }
+.ms-hero-top .ms-overdue { align-self: center; }
 
-    /* Em coluna, o flex-basis de 380px do layout desktop viraria ALTURA
-       mínima — o card hero ficava gigante no celular. Aqui a altura é a
-       do conteúdo. */
-    .ms-hero-card,
-    .ms-rows-col {
-        min-width: 0;
-        flex: 0 0 auto;
-    }
+.ms-hero-copy h2 {
+    font-size: 42px;
+    font-weight: 700;
+    line-height: 1.17;
+    letter-spacing: -1.4px;
 }
 
-/* Sino de notificações na topbar escura do seletor de módulos */
-.ms-notif .nd-bell {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.25);
+.ms-hero-copy p {
+    max-width: 290px;
+    margin-top: 10px;
+    color: var(--ms-muted);
+    font-size: 16px;
+    line-height: 24px;
 }
 
-.ms-notif .nd-bell:hover {
-    background: rgba(255, 255, 255, 0.2);
+.ms-primary {
+    min-height: 44px;
+    padding: 8px var(--space-4);
+    border: 0;
+    border-radius: 10px;
+    background: var(--ms-accent);
+    color: var(--text-on-dark);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Keep the entire featured card clickable with a single keyboard target. */
+.ms-primary::after { position: absolute; inset: 0; content: ''; border-radius: 18px; }
+.ms-hero-card:hover .ms-primary { background: var(--ms-accent-hover); }
+
+.ms-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-3);
+}
+
+.ms-shortcut {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-height: 76px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    background: var(--ms-surface);
+    color: var(--ms-ink);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ms-shortcut:hover,
+.ms-pending:hover {
+    border-color: var(--ms-hero-border);
+    background: var(--ms-hero);
+}
+
+.ms-shortcut-copy,
+.ms-pending-copy {
+    display: grid;
+    flex: 1;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ms-shortcut-copy strong,
+.ms-attention-copy h2 { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.ms-shortcut-copy > span:not(.ms-overdue) { color: var(--ms-muted); font-size: 12px; line-height: 1.2; }
+.ms-shortcut-copy .ms-overdue { padding: 3px 6px; font-size: 11px; }
+.ms-chevron { flex: 0 0 auto; }
+
+.ms-attention {
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    background: var(--ms-surface);
+}
+
+.ms-attention-head {
+    box-sizing: border-box;
+    min-height: 68px;
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-3);
+}
+
+.ms-attention-copy { flex: 1; }
+.ms-attention-copy p, .ms-attention-toolbar p, .ms-attention-note {
+    margin: 4px 0 0;
+    color: var(--ms-muted);
+    font-size: 13px;
+}
+
+.ms-text-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ms-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ms-text-action:hover:not(:disabled) { color: var(--ms-accent); text-decoration: underline; }
+.ms-text-action:disabled { cursor: wait; }
+
+.ms-attention-details {
+    padding: 0 var(--space-4) var(--space-4);
+    border-top: 1px solid var(--ms-border);
+}
+
+.ms-attention-toolbar {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px var(--space-3);
+    min-height: 48px;
+}
+
+.ms-pending-list {
+    display: grid;
+    gap: 6px;
+    max-height: 420px;
+    padding: 3px;
+    margin: 0 -3px;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.ms-pending {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 1px solid var(--ms-border);
+    border-radius: 8px;
+    background: var(--ms-surface);
+    color: var(--ms-ink);
+    text-align: left;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.ms-pending-module {
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--ms-hero);
+    color: var(--ms-accent);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.ms-pending-copy span { color: var(--ms-muted); font-size: 12px; }
+.ms-pending-status { color: var(--status-warning-text); font-size: 12px; }
+.ms-pending-status--late { color: var(--ms-danger); }
+
+@media (max-width: 840px) {
+    .ms-shell { padding-inline: var(--space-6); }
+    .ms-body { grid-template-columns: 1fr; }
+    .ms-hero-card { min-height: 232px; }
+    .ms-account .pwa-install-button--header { display: none; }
+}
+
+@media (max-width: 540px) {
+    .ms-shell { gap: var(--space-4); padding-inline: var(--space-4); }
+    .ms-header { position: relative; }
+    .ms-notif .nd-container { position: static; }
+    .ms-notif .nd-panel { right: 0; width: min(360px, 100%); }
+    .ms-welcome h1 { font-size: 29px; }
+    .ms-hero-card { padding: var(--space-4); gap: var(--space-4); }
+    .ms-hero-copy h2 { font-size: 36px; }
+    .ms-shortcuts { grid-template-columns: 1fr; gap: var(--space-2); }
+    .ms-shortcut { min-height: 62px; }
+    .ms-attention-head { flex-wrap: wrap; }
+    .ms-attention-head .ms-text-action { margin-left: auto; }
+    .ms-pending { flex-wrap: wrap; gap: var(--space-2); }
+    .ms-pending-copy { flex-basis: 55%; }
+    .ms-pending > .ms-chevron { margin-left: auto; }
 }

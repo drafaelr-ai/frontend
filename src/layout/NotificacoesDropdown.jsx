@@ -31,7 +31,7 @@ const getNotifMeta = (tipo) => {
     }
 };
 
-const NotificacoesDropdown = ({ user }) => {
+const NotificacoesDropdown = ({ user, triggerIcon }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [notificacoes, setNotificacoes] = useState([]);
     const [count, setCount] = useState(0);
@@ -275,7 +275,7 @@ const NotificacoesDropdown = ({ user }) => {
                 title="Notificações"
                 aria-label="Notificações"
             >
-                <i className="ti ti-bell" aria-hidden="true"></i>
+                {triggerIcon || <i className="ti ti-bell" aria-hidden="true" />}
                 {count > 0 && (
                     <span className="nd-badge">
                         {count > 99 ? '99+' : count}
