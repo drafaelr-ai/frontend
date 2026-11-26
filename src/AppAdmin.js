@@ -3567,10 +3567,11 @@ const styles = {
     layout: {
         display: 'flex',
         minHeight: '100vh',
-        backgroundColor: 'var(--surface-muted)',
+        backgroundColor: 'var(--surface-page)',
     },
     main: {
         flex: 1,
+        minWidth: 0,
         overflow: 'auto',
     },
     content: {
@@ -3582,8 +3583,8 @@ const styles = {
     // Sidebar
     sidebar: {
         width: '260px',
-        background: 'linear-gradient(180deg, var(--module-admin-dark) 0%, var(--brand-primary) 130%)',
-        color: 'var(--surface-card)',
+        background: 'var(--surface-card)', boxShadow: 'inset -1px 0 var(--border-subtle)',
+        color: 'var(--text-primary)',
         display: 'flex',
         flexDirection: 'column',
         position: 'sticky',
@@ -3595,13 +3596,13 @@ const styles = {
         display: 'flex',
         alignItems: 'center',
         gap: '12px',
-        borderBottom: '1px solid rgba(255,255,255,0.12)',
+        borderBottom: '1px solid var(--border-subtle)',
     },
     sidebarLogo: {
         width: '40px',
         height: '40px',
         borderRadius: '12px',
-        background: 'rgba(255,255,255,0.16)',
+        background: 'var(--brand-tint)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -3614,12 +3615,12 @@ const styles = {
     },
     sidebarSubtitle: {
         fontSize: '12px',
-        color: 'rgba(255,255,255,0.65)',
+        color: 'var(--text-muted)',
     },
     sidebarCloseBtn: {
         background: 'transparent',
         border: 'none',
-        color: 'rgba(255,255,255,0.75)',
+        color: 'var(--text-secondary)',
         fontSize: '20px',
         cursor: 'pointer',
         padding: '4px 8px',
@@ -3638,7 +3639,7 @@ const styles = {
         borderRadius: '10px',
         border: 'none',
         backgroundColor: 'transparent',
-        color: 'rgba(255,255,255,0.75)',
+        color: 'var(--text-secondary)',
         fontSize: '15px',
         cursor: 'pointer',
         transition: 'all 0.2s',
@@ -3646,8 +3647,8 @@ const styles = {
         marginBottom: '4px',
     },
     menuItemActive: {
-        backgroundColor: 'rgba(255,255,255,0.16)',
-        color: 'var(--surface-card)',
+        backgroundColor: 'var(--brand-surface)',
+        color: 'var(--brand-primary)',
     },
     menuIcon: {
         fontSize: '17px',
@@ -3657,7 +3658,7 @@ const styles = {
     },
     sidebarFooter: {
         padding: '16px',
-        borderTop: '1px solid rgba(255,255,255,0.12)',
+        borderTop: '1px solid var(--border-subtle)',
     },
     userInfo: {
         display: 'flex',
@@ -3669,7 +3670,7 @@ const styles = {
         width: '40px',
         height: '40px',
         borderRadius: '50%',
-        backgroundColor: 'rgba(255,255,255,0.16)',
+        backgroundColor: 'var(--brand-tint)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -3681,15 +3682,15 @@ const styles = {
     },
     userRole: {
         fontSize: '12px',
-        color: 'rgba(255,255,255,0.65)',
+        color: 'var(--text-muted)',
     },
     logoutButton: {
         width: '100%',
         padding: '10px',
         borderRadius: '8px',
-        border: '1px solid rgba(255,255,255,0.2)',
+        border: '1px solid var(--border-default)',
         backgroundColor: 'transparent',
-        color: 'rgba(255,255,255,0.85)',
+        color: 'var(--text-primary)',
         cursor: 'pointer',
         fontSize: '14px',
     },
@@ -4120,7 +4121,7 @@ const styles = {
     // Login
     loginContainer: {
         minHeight: '100vh',
-        background: 'linear-gradient(135deg, var(--module-navy) 0%, var(--module-admin-dark) 100%)',
+        background: 'var(--surface-page)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -4161,7 +4162,7 @@ const styles = {
         justifyContent: 'center',
         fontSize: '32px',
         margin: '0 auto 16px',
-        boxShadow: '0 10px 30px rgba(37,182,99,0.35)',
+        boxShadow: 'var(--shadow-card)',
     },
     loginTitle: {
         fontSize: '28px',

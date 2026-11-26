@@ -63,8 +63,8 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: var(--module-obras);
-    color: var(--text-on-dark);
+    background: var(--brand-tint);
+    color: var(--brand-primary);
     border: none;
     cursor: pointer;
     font-size: 12px;

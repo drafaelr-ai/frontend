@@ -5,7 +5,7 @@
    .rh-shell — variável escopada no shell não chega neles (ex.: .rh-dropzone). */
 :root {
     --rh-purple: var(--status-purple-text);   /* barra "INSS/DARF" */
-    --rh-accent-soft: rgba(254, 105, 1, 0.12);  /* var(--module-rh) em baixa opacidade — tints/hover */
+    --rh-accent-soft: var(--brand-surface);
 }
 
 .rh-shell {
@@ -26,7 +26,7 @@
 
 /* ===== navbar ===== */
 .rh-navbar {
-    background: var(--surface-dark); color: var(--text-on-dark);
+    background: var(--surface-card); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary);
     display: flex; align-items: center; gap: var(--space-4);
     padding: 0 var(--space-6); height: 52px;
 }
@@ -36,20 +36,20 @@
 .rh-logo-dot {
     width: 18px; height: 18px; object-fit: contain;
 }
-.rh-crumbs { color: var(--text-on-dark-muted); font-size: var(--text-sm); display: flex; align-items: center; gap: var(--space-2); }
-.rh-crumbs b { color: var(--text-on-dark); font-weight: 500; }
+.rh-crumbs { color: var(--text-muted); font-size: var(--text-sm); display: flex; align-items: center; gap: var(--space-2); }
+.rh-crumbs b { color: var(--text-primary); font-weight: 500; }
 .rh-spacer { flex: 1; }
-.rh-user { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-on-dark-muted); }
+.rh-user { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .rh-user-av {
-    width: 26px; height: 26px; border-radius: var(--radius-full); background: var(--brand-primary-soft);
-    display: grid; place-items: center; color: var(--text-on-dark); font-weight: 500;
+    width: 26px; height: 26px; border-radius: var(--radius-full); background: var(--brand-tint);
+    display: grid; place-items: center; color: var(--text-primary); font-weight: 500;
 }
 .rh-back {
-    background: none; border: 1px solid var(--border-on-dark); color: var(--text-on-dark-muted);
+    background: none; border: 1px solid var(--border-default); color: var(--text-muted);
     font-family: inherit; font-size: var(--text-sm); border-radius: var(--radius-md);
     padding: var(--space-1) var(--space-3); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
 }
-.rh-back:hover { color: var(--text-on-dark); border-color: var(--border-strong); }
+.rh-back:hover { color: var(--text-primary); border-color: var(--border-strong); }
 
 /* ===== shell / pagehead ===== */
 .rh-container { max-width: 1180px; margin: 0 auto; padding: var(--space-6); }
@@ -167,7 +167,7 @@
 .rh-bar-stack { height: 100%; display: flex; border-radius: var(--radius-sm); overflow: hidden; min-width: 4px; }
 .rh-seg { height: 100%; }
 .rh-seg-sal { background: var(--module-rh); }
-.rh-seg-enc { background: var(--module-rh-dark); }
+.rh-seg-enc { background: var(--status-info); }
 .rh-bar-fill { height: 100%; border-radius: var(--radius-sm); background: var(--module-rh); min-width: 4px; }
 .rh-bar-fill.info { background: var(--status-info); }
 .rh-bar-fill.purple { background: var(--rh-purple); }

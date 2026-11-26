@@ -8,8 +8,8 @@
   "lang": "pt-BR",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#001560",
-  "theme_color": "#0061FC",
+  "background_color": "#f5f3ee",
+  "theme_color": "#f5f3ee",
   "categories": ["business", "productivity"],
   "prefer_related_applications": false,
   "icons": [

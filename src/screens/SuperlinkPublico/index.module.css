@@ -1,7 +1,7 @@
 .page {
   min-height: 100vh;
   background: var(--surface-page);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -18,9 +18,9 @@
 
 /* ---- Header ---- */
 .header {
-  background: linear-gradient(160deg, var(--module-navy) 0%, var(--module-navy-soft) 100%);
-  color: var(--text-on-dark);
-  padding: var(--space-6) var(--space-4);
+  background: var(--brand-surface);
+  color: var(--text-primary);
+  padding: var(--space-6) var(--space-4); border-bottom: 1px solid var(--brand-border);
 }
 .headerInner {
   max-width: 480px;
@@ -32,7 +32,7 @@
   gap: 8px;
   font-size: var(--text-md);
   font-weight: 600;
-  color: var(--text-on-dark);
+  color: var(--text-primary);
 }
 .brandMark {
   width: 22px;
@@ -46,7 +46,7 @@
   margin: var(--space-4) 0 4px;
 }
 .sub {
-  color: var(--text-on-dark-muted);
+  color: var(--text-muted);
   font-size: var(--text-md);
   margin: 0;
   display: flex;
@@ -56,12 +56,12 @@
 .totalRow {
   margin-top: var(--space-5);
   padding-top: var(--space-4);
-  border-top: 1px solid var(--border-on-dark);
+  border-top: 1px solid var(--brand-border);
   display: flex;
   justify-content: space-between;
   align-items: baseline;
 }
-.totalLabel { color: var(--text-on-dark-muted); font-size: var(--text-sm); }
+.totalLabel { color: var(--text-muted); font-size: var(--text-sm); }
 .totalValue { font-size: var(--text-3xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ---- List ---- */

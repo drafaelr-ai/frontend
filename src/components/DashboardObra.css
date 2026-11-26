@@ -253,7 +253,7 @@
 }
 
 .gantt-servico-bar {
-    background: rgba(0, 97, 252, 0.18);
+    background: var(--brand-tint);
 }
 
 .gantt-bar-servico {

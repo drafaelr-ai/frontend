@@ -69,7 +69,7 @@ body.platform-ios {
     padding-top: calc(16px + env(safe-area-inset-top, 0px));
 }
 
-/* Navbars escuras dos módulos (52px, rolam com a página) */
+/* Cabeçalhos dos módulos (52px, rolam com a página) */
 .platform-ios .rh-navbar,
 .platform-ios .frota-navbar,
 .platform-ios .solc-navbar,

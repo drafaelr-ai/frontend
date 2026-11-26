@@ -19,7 +19,7 @@
 
 .pwa-install-button:hover:not(:disabled) {
     border-color: var(--module-obras);
-    background: rgba(0, 97, 252, 0.05);
+    background: var(--brand-surface);
     color: var(--module-obras-dark);
 }
 

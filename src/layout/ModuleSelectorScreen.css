@@ -1,16 +1,16 @@
 .ms-screen {
-    --ms-page: #f5f3ee;
-    --ms-surface: #fffefb;
-    --ms-border: #dddcd3;
-    --ms-ink: #202c29;
-    --ms-muted: #53615a;
-    --ms-hero: #e5ebe4;
-    --ms-hero-border: #d5dfd4;
-    --ms-accent: #25564f;
-    --ms-accent-hover: #1d463f;
-    --ms-icon-bg: #d4e1db;
-    --ms-danger: #982d39;
-    --ms-danger-bg: #f9e6e5;
+    --ms-page: var(--surface-page);
+    --ms-surface: var(--surface-card);
+    --ms-border: var(--border-subtle);
+    --ms-ink: var(--text-primary);
+    --ms-muted: var(--text-muted);
+    --ms-hero: var(--brand-surface);
+    --ms-hero-border: var(--brand-border);
+    --ms-accent: var(--brand-primary);
+    --ms-accent-hover: var(--brand-primary-soft);
+    --ms-icon-bg: var(--brand-tint);
+    --ms-danger: var(--status-danger-text);
+    --ms-danger-bg: var(--status-danger-bg);
 
     min-height: 100vh;
     background: var(--ms-page);
@@ -44,10 +44,15 @@
 }
 
 .ms-wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     font-size: 24px;
     font-weight: 700;
     letter-spacing: -0.9px;
 }
+
+.ms-wordmark img { object-fit: contain; }
 
 .ms-header-actions { gap: var(--space-3); min-width: 0; }
 

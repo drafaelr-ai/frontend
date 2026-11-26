@@ -45,7 +45,9 @@ const WindowsNavStyles = () => (
             justify-content: space-between;
             height: 48px;
             padding: 0 20px;
-            background: linear-gradient(135deg, var(--module-navy) 0%, var(--module-navy-soft) 100%);
+            background: var(--surface-card);
+            border-bottom: 1px solid var(--border-subtle);
+            box-sizing: border-box;
             position: sticky;
             top: 0;
             z-index: 100;
@@ -71,7 +73,7 @@ const WindowsNavStyles = () => (
         }
 
         .wnb-logo:focus-visible {
-            outline: 2px solid var(--text-on-dark);
+            outline: 2px solid var(--brand-primary);
             outline-offset: 4px;
             border-radius: var(--radius-sm);
         }
@@ -86,7 +88,7 @@ const WindowsNavStyles = () => (
         .wnb-logo-text {
             font-size: 14px;
             font-weight: 500;
-            color: var(--text-on-dark);
+            color: var(--text-primary);
             letter-spacing: -0.01em;
         }
 
@@ -101,7 +103,7 @@ const WindowsNavStyles = () => (
             background: transparent;
             border: none;
             font-size: 12px;
-            color: var(--text-on-dark-muted);
+            color: var(--text-muted);
             cursor: pointer;
             border-radius: 5px;
             transition: background 0.15s, color 0.15s;
@@ -113,13 +115,13 @@ const WindowsNavStyles = () => (
         }
 
         .wnb-item:hover {
-            background: rgba(255,255,255,0.04);
-            color: var(--text-on-dark);
+            background: var(--surface-muted);
+            color: var(--text-primary);
         }
 
         .wnb-item.wnb-item--open {
-            background: rgba(255,255,255,0.08);
-            color: var(--text-on-dark);
+            background: var(--brand-surface);
+            color: var(--brand-primary);
         }
 
         .wnb-right {
@@ -131,36 +133,36 @@ const WindowsNavStyles = () => (
         .wnb-obra-selector {
             padding: 0 10px;
             height: 28px;
-            border: 0.5px solid rgba(255,255,255,0.08);
+            border: 1px solid var(--border-default);
             border-radius: 6px;
             font-size: 12px;
-            background: rgba(255,255,255,0.06);
+            background: var(--surface-subtle);
             cursor: pointer;
-            color: var(--text-on-dark-muted);
+            color: var(--text-secondary);
             max-width: 180px;
             font-family: var(--font-sans);
         }
 
         .wnb-obra-selector:hover {
-            background: rgba(255,255,255,0.1);
+            background: var(--brand-surface);
         }
 
         .wnb-obra-selector option {
-            background: var(--module-navy);
-            color: var(--text-on-dark);
+            background: var(--surface-card);
+            color: var(--text-primary);
         }
 
         .wnb-avatar {
             width: 28px;
             height: 28px;
-            background: var(--module-context);
+            background: var(--brand-tint);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             font-size: 11px;
             font-weight: 500;
-            color: var(--text-on-dark);
+            color: var(--brand-primary);
             cursor: pointer;
             flex-shrink: 0;
             user-select: none;
@@ -676,7 +678,7 @@ const WindowsNavBar = ({
                 </div>
 
                 <div className="wnb-right">
-                    <ModuleBackButton onClick={onNavigateBack} />
+                    <ModuleBackButton onClick={onNavigateBack} tone="light" />
                     <select
                         className="wnb-obra-selector"
                         value={obraSelecionada?.id || 0}

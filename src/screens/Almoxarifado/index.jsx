@@ -385,13 +385,13 @@ export default function AlmoxarifadoModule() {
                 </button>
                 <div className="almox-crumbs"><i className="ti ti-chevron-right" /> <b>Almoxarifado</b></div>
                 <div className="almox-spacer" />
-                <ModuleBackButton onClick={handleBack} />
+                <ModuleBackButton onClick={handleBack} tone="light" />
                 <button className="almox-back module-selector-button" onClick={onBackToSelector}><i className="ti ti-layout-grid" /> <span className="module-action-label">Módulos</span></button>
                 <div className="almox-user"><span>{nomeUser}</span><span className="almox-user-av">{initials(nomeUser)}</span></div>
             </header>
 
             <main className="almox-container">
-                <div className="almox-pagehead">
+                <div className="almox-pagehead ob-pagehead">
                     <div>
                         <h1><i className="ti ti-box-seam" /> Almoxarifado</h1>
                         <p>Controle de fardamentos, EPIs, ferramentas, equipamentos proprios e locados.</p>

@@ -79,7 +79,7 @@ export default function FrotaModule() {
                     <i className="ti ti-chevron-right" style={{ fontSize: 13 }} /> <b>Frota</b>
                 </div>
                 <div className="frota-spacer" />
-                <ModuleBackButton onClick={handleBack} />
+                <ModuleBackButton onClick={handleBack} tone="light" />
                 <button className="frota-back module-selector-button" onClick={onBackToSelector}>
                     <i className="ti ti-layout-grid" /> <span className="module-action-label">Módulos</span>
                 </button>
@@ -90,7 +90,7 @@ export default function FrotaModule() {
             </div>
 
             <div className="frota-container">
-                <div className="frota-pagehead">
+                <div className="frota-pagehead ob-pagehead">
                     <div>
                         <h1><i className="ti ti-truck" /> Frota</h1>
                         <div className="frota-sub">

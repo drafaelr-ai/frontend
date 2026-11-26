@@ -1,16 +1,6 @@
 /*
- * Obraly Design System — Tokens v2.0
- *
- * Como usar:
- * 1. Coloca este arquivo em frontend/src/styles/tokens.css
- * 2. Importa em frontend/src/index.js (ANTES do App.css):
- *      import './styles/tokens.css';
- * 3. Substitui as variáveis antigas do App.css linha 1-60 pelas referências
- *    abaixo (ou apaga aquelas e usa só estas).
- *
- * REGRA: nenhum valor de cor, espaçamento ou tipografia hardcoded no código.
- * Sempre usar as variáveis abaixo. PRs com cor hex fora deste arquivo são
- * reprovados.
+ * Obraly Design System — Pedra & petróleo.
+ * Usar as variáveis semânticas de superfície, marca e status nos componentes.
  */
 
 :root {
@@ -19,8 +9,12 @@
   /* ============================================================
      CORES — BRAND
      ============================================================ */
-  --brand-primary:       #0b1220;   /* Slate 950 — nav, CTAs, headlines */
-  --brand-primary-soft:  #1e293b;   /* Slate 800 — hover de itens escuros */
+  --brand-primary:       #25564f;
+  --brand-primary-soft:  #1d463f;   /* hover das ações primárias */
+  --brand-surface:       #e5ebe4;   /* destaque em superfícies claras */
+  --brand-tint:          #d4e1db;   /* fundo de ícones e seleção */
+  --brand-border:        #d5dfd4;
+  --brand-icon:          #354b46;
   --brand-accent:        #f59e0b;   /* Amber 500 — logo, atenção */
   --brand-accent-soft:   #fef3c7;   /* Amber 100 — bg de badges/avisos */
   --brand-whatsapp:      #25d366;   /* verde oficial do WhatsApp */
@@ -28,19 +22,19 @@
   /* ============================================================
      CORES — SUPERFÍCIES
      ============================================================ */
-  --surface-page:        #fafaf9;   /* fundo geral da página */
-  --surface-card:        #ffffff;   /* cards, modais */
-  --surface-muted:       #f1f5f9;   /* zebra, hover de linhas, headers de tabela */
-  --surface-subtle:      #f8fafc;   /* alternativa mais clara */
-  --surface-dark:        #0b1220;   /* navbar */
-  --surface-dark-soft:   #1e293b;   /* hover em dark */
+  --surface-page:        #f5f3ee;
+  --surface-card:        #fffefb;
+  --surface-muted:       #edece5;
+  --surface-subtle:      #f8f7f2;
+  --surface-dark:        #182423;
+  --surface-dark-soft:   #2b403b;
 
   /* ============================================================
      CORES — TEXTO (todos passam WCAG AA em fundo branco)
      ============================================================ */
-  --text-primary:        #0f172a;   /* títulos, números — contraste 17:1 */
-  --text-secondary:      #334155;   /* labels, hints de footer — contraste 11:1 */
-  --text-muted:          #475569;   /* timestamps, prefixos — contraste 8.6:1 */
+  --text-primary:        #202c29;
+  --text-secondary:      #394741;
+  --text-muted:          #53615a;
   --text-on-dark:        #ffffff;
   --text-on-dark-muted:  rgba(255, 255, 255, 0.7);   /* mín pra contraste 5:1+ */
 
@@ -49,9 +43,9 @@
   /* ============================================================
      CORES — BORDAS
      ============================================================ */
-  --border-subtle:       #e2e8f0;   /* divisões internas (cards, tabelas) */
-  --border-default:      #cbd5e1;   /* inputs, separadores principais */
-  --border-strong:       #94a3b8;   /* hover, ativos, dashed em drop zones */
+  --border-subtle:       #dddcd3;
+  --border-default:      #b9bdb1;
+  --border-strong:       #748579;
   --border-on-dark:      rgba(255, 255, 255, 0.08);
 
   /* ============================================================
@@ -63,9 +57,9 @@
   --status-success-text:   #047857;   /* emerald 700 — pra texto em bg-success */
 
   /* Erro / destrutivo */
-  --status-danger:         #dc2626;   /* red 600 */
-  --status-danger-bg:      #fee2e2;   /* red 100 */
-  --status-danger-text:    #b91c1c;   /* red 700 */
+  --status-danger:         #b23343;
+  --status-danger-bg:      #f9e6e5;
+  --status-danger-text:    #982d39;
 
   /* Aviso */
   --status-warning:        #f59e0b;   /* amber 500 — mesma do brand-accent */
@@ -73,14 +67,14 @@
   --status-warning-text:   #b45309;   /* amber 700 */
 
   /* Informativo */
-  --status-info:           #3b82f6;   /* blue 500 */
-  --status-info-bg:        #dbeafe;   /* blue 100 */
-  --status-info-text:      #1d4ed8;   /* blue 700 */
+  --status-info:           #3d6b74;
+  --status-info-bg:        #e0eceb;
+  --status-info-text:      #2d535d;
 
   /* Neutro/cancelado */
-  --status-neutral:        #64748b;   /* slate 500 */
-  --status-neutral-bg:     #f1f5f9;   /* slate 100 */
-  --status-neutral-text:   #334155;   /* slate 700 */
+  --status-neutral:        var(--text-muted);
+  --status-neutral-bg:     var(--surface-muted);
+  --status-neutral-text:   var(--text-secondary);
 
   /* Roxo (operacional/recorrente) */
   --status-purple-bg:      #ede9fe;   /* violet 100 */
@@ -108,9 +102,9 @@
   --status-warning-strong:  #d97706;   /* amber 600 */
   --status-warning-deep:    #92400e;   /* amber 800 */
 
-  --status-info-surface:    #eff6ff;   /* blue 50 */
-  --status-info-border:     #bfdbfe;   /* blue 200 */
-  --status-info-strong:     #2563eb;   /* blue 600 */
+  --status-info-surface:    #eef4f2;
+  --status-info-border:     #cee0dd;
+  --status-info-strong:     #325e67;
 
   --status-success-surface: #f0fdf4;   /* green 50 */
   --status-success-border:  #bbf7d0;   /* green 200 */
@@ -123,28 +117,28 @@
   --accent-indigo-surface:  #eef2ff;   /* indigo 50 */
 
   /* ============================================================
-     CORES — MARCA POR MÓDULO (rebrand 2026)
-     Usadas no seletor de módulos e nos headers/home de cada módulo,
-     pra manter o mesmo padrão de cor em todo o sistema.
+     CORES — AÇÕES DE MÓDULO
+     Os nomes por módulo preservam os consumidores existentes. A marca
+     é compartilhada; status e séries de gráficos têm paletas próprias.
      ============================================================ */
-  --module-obras:        #0061FC;
-  --module-obras-dark:   #0138A5;
-  --module-admin:        #25B663;
-  --module-admin-dark:   #108C54;
-  --module-rh:           #FE6901;
-  --module-rh-dark:      #CD4E00;
-  --module-frota:        #632ED6;
-  --module-frota-dark:   #4818A8;
-  --module-solicitacoes:      #0EA5A4;
-  --module-solicitacoes-dark: #0B7A79;
-  --module-almoxarifado:      #0369A1;
-  --module-almoxarifado-dark: #075985;
-  --module-navy:         #001560;
-  --module-navy-soft:    #06216E;
-  --module-financeiro:        #16a36a;
-  --module-financeiro-dark:   #08764a;
-  --module-planejamento:      #7c3aed;
-  --module-planejamento-dark: #5421b5;
+  --module-obras:        var(--brand-primary);
+  --module-obras-dark:   var(--brand-primary-soft);
+  --module-admin:        var(--brand-primary);
+  --module-admin-dark:   var(--brand-primary-soft);
+  --module-rh:           var(--brand-primary);
+  --module-rh-dark:      var(--brand-primary-soft);
+  --module-frota:        var(--brand-primary);
+  --module-frota-dark:   var(--brand-primary-soft);
+  --module-solicitacoes:      var(--brand-primary);
+  --module-solicitacoes-dark: var(--brand-primary-soft);
+  --module-almoxarifado:      var(--brand-primary);
+  --module-almoxarifado-dark: var(--brand-primary-soft);
+  --module-navy:         var(--surface-dark);
+  --module-navy-soft:    var(--surface-dark-soft);
+  --module-financeiro:        var(--brand-primary);
+  --module-financeiro-dark:   var(--brand-primary-soft);
+  --module-planejamento:      var(--brand-primary);
+  --module-planejamento-dark: var(--brand-primary-soft);
 
   /* ============================================================
      GRÁFICOS — rampa categórica
@@ -233,21 +227,18 @@
      BORDAS E RAIOS
      ============================================================ */
   --radius-sm: 4px;    /* badges, chips, pills */
-  --radius-md: 6px;    /* botões, inputs, cards compactos */
-  --radius-lg: 8px;    /* cards principais */
-  --radius-xl: 10px;   /* modais, painéis grandes */
+  --radius-md: 10px;   /* botões e inputs */
+  --radius-lg: 12px;   /* cards e menus */
+  --radius-xl: 18px;   /* modais e painéis principais */
   --radius-full: 9999px;
 
   /* ============================================================
      SOMBRAS (uso restrito)
      ============================================================ */
-  --shadow-card:  0 1px 2px rgba(15, 23, 42, 0.04),
-                  0 0 0 0.5px rgba(15, 23, 42, 0.06);
-  --shadow-popup: 0 4px 12px rgba(15, 23, 42, 0.08),
-                  0 0 0 0.5px rgba(15, 23, 42, 0.08);
-  --shadow-modal: 0 20px 60px rgba(15, 23, 42, 0.15),
-                  0 0 0 0.5px rgba(15, 23, 42, 0.08);
-  --shadow-focus: 0 0 0 3px rgba(11, 18, 32, 0.12);
+  --shadow-card:  0 1px 2px rgba(32, 44, 41, 0.05);
+  --shadow-popup: 0 6px 18px rgba(32, 44, 41, 0.12);
+  --shadow-modal: 0 20px 60px rgba(32, 44, 41, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(37, 86, 79, 0.18);
 
   /* ============================================================
      TRANSIÇÕES

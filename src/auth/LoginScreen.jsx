@@ -55,14 +55,13 @@ const LoginScreen = ({ onBack }) => {
 
     return (
         <div className="ls-wrapper">
-            {/* Painel escuro esquerdo — 42% */}
-            <div className="ls-dark">
+            <div className="ls-intro">
                 <div className="ls-logo">
                     <img src="/obraly-mark.png" alt="" className="ls-logo-box" />
                     <span className="ls-logo-text">Obraly</span>
                 </div>
 
-                <div className="ls-dark-mid">
+                <div className="ls-intro-copy">
                     <h1 className="ls-headline">
                         Gestão de obras<br />de ponta a ponta.
                     </h1>
@@ -71,21 +70,9 @@ const LoginScreen = ({ onBack }) => {
                     </p>
                 </div>
 
-                <div className="ls-dark-stats">
-                    <div className="ls-stat">
-                        <span className="ls-stat-number">17</span>
-                        <span className="ls-stat-label">OBRAS ATIVAS</span>
-                    </div>
-                    <div className="ls-stat-divider"></div>
-                    <div className="ls-stat">
-                        <span className="ls-stat-number">v2.0</span>
-                        <span className="ls-stat-label">2026</span>
-                    </div>
-                </div>
             </div>
 
-            {/* Painel claro direito — 58% */}
-            <div className="ls-light">
+            <div className="ls-access">
                 {onBack && (
                     <button className="ls-back" onClick={onBack} type="button">
                         <i className="ti ti-arrow-left" aria-hidden="true" /> Voltar

@@ -103,18 +103,18 @@ export default function SolicitacoesList({ obras, user, registerContentBack }) {
             </div>
 
             <div className="solc-card">
-                <div className="solc-card-head">
+                <div className="solc-card-head solc-card-head--filters">
                     <div className="solc-card-title"><i className="ti ti-shopping-cart" /> Solicitações de compra</div>
-                    <div className="solc-card-actions">
+                    <div className="solc-card-actions solc-list-filters">
                         <input
-                            className="solc-inp" style={{ width: 180 }} placeholder="Buscar…"
+                            className="solc-inp" placeholder="Buscar…" aria-label="Buscar solicitações"
                             value={busca} onChange={e => setBusca(e.target.value)}
                         />
-                        <select className="solc-inp" style={{ width: 170 }} value={fStatus} onChange={e => setFStatus(e.target.value)}>
+                        <select className="solc-inp" aria-label="Filtrar por status" value={fStatus} onChange={e => setFStatus(e.target.value)}>
                             <option value="">Todos os status</option>
                             {STATUS_ATIVOS.map(s => <option key={s} value={s}>{s}</option>)}
                         </select>
-                        <select className="solc-inp" style={{ width: 170 }} value={fObra} onChange={e => setFObra(e.target.value)}>
+                        <select className="solc-inp" aria-label="Filtrar por obra" value={fObra} onChange={e => setFObra(e.target.value)}>
                             <option value="">Todas as obras</option>
                             {(obras || []).map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}
                         </select>
@@ -132,57 +132,59 @@ export default function SolicitacoesList({ obras, user, registerContentBack }) {
                         Nenhuma solicitação encontrada.
                     </div>
                 ) : (
-                    <table className="solc-table">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Obra</th>
-                                <th>Itens</th>
-                                <th>Solicitante</th>
-                                <th>Solicitada em</th>
-                                <th>Dias solicitado</th>
-                                <th>Necessidade</th>
-                                <th>Cotações</th>
-                                <th>Status</th>
-                                <th>Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filtrada.map(s => {
-                                const b = statusBadge(s.status);
-                                return (
-                                    <tr key={s.id} className="clickable" onClick={() => { setIniciarAtendimento(false); setDetalheId(s.id); }}>
-                                        <td className="solc-cell-main">#{s.id}</td>
-                                        <td>{s.obra_nome || '—'}</td>
-                                        <td>
-                                            <div className="solc-cell-main">{s.resumo || resumoItens(s.itens, s.qtd_itens)}</div>
-                                            <div className="solc-cell-sub">{s.tipo}</div>
-                                        </td>
-                                        <td>{s.solicitante_nome}</td>
-                                        <td className="solc-cell-sub">{dataHoraBR(s.data_criacao)}</td>
-                                        <td className="solc-cell-main solc-days" title="Dias corridos desde a solicitação">
-                                            {textoDiasSolicitado(s.data_criacao)}
-                                        </td>
-                                        <td className="solc-cell-sub">{dataBR(s.data_necessidade)}</td>
-                                        <td>{s.qtd_cotacoes || 0}</td>
-                                        <td><span className={`solc-badge ${b.cls}`}><i className={`ti ${b.icon}`} /> {b.label}</span></td>
-                                        <td>
-                                            {s.pode_atender ? (
-                                                <button
-                                                    className="solc-btn solc-btn-primary solc-btn-sm"
-                                                    onClick={(e) => abrirAtendimento(e, s)}
-                                                    title="Informar a data e mover para o histórico"
-                                                    aria-label={`Marcar solicitação #${s.id} como atendida`}
-                                                >
-                                                    <i className="ti ti-package" /> Marcar como atendida
-                                                </button>
-                                            ) : <span className="solc-cell-sub">—</span>}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
+                    <div className="solc-table-wrap" tabIndex={0} role="region" aria-label="Tabela de solicitações">
+                        <table className="solc-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Obra</th>
+                                    <th>Itens</th>
+                                    <th>Solicitante</th>
+                                    <th>Solicitada em</th>
+                                    <th>Dias solicitado</th>
+                                    <th>Necessidade</th>
+                                    <th>Cotações</th>
+                                    <th>Status</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filtrada.map(s => {
+                                    const b = statusBadge(s.status);
+                                    return (
+                                        <tr key={s.id} className="clickable" onClick={() => { setIniciarAtendimento(false); setDetalheId(s.id); }}>
+                                            <td className="solc-cell-main">#{s.id}</td>
+                                            <td>{s.obra_nome || '—'}</td>
+                                            <td>
+                                                <div className="solc-cell-main">{s.resumo || resumoItens(s.itens, s.qtd_itens)}</div>
+                                                <div className="solc-cell-sub">{s.tipo}</div>
+                                            </td>
+                                            <td>{s.solicitante_nome}</td>
+                                            <td className="solc-cell-sub">{dataHoraBR(s.data_criacao)}</td>
+                                            <td className="solc-cell-main solc-days" title="Dias corridos desde a solicitação">
+                                                {textoDiasSolicitado(s.data_criacao)}
+                                            </td>
+                                            <td className="solc-cell-sub">{dataBR(s.data_necessidade)}</td>
+                                            <td>{s.qtd_cotacoes || 0}</td>
+                                            <td><span className={`solc-badge ${b.cls}`}><i className={`ti ${b.icon}`} /> {b.label}</span></td>
+                                            <td>
+                                                {s.pode_atender ? (
+                                                    <button
+                                                        className="solc-btn solc-btn-primary solc-btn-sm"
+                                                        onClick={(e) => abrirAtendimento(e, s)}
+                                                        title="Informar a data e mover para o histórico"
+                                                        aria-label={`Marcar solicitação #${s.id} como atendida`}
+                                                    >
+                                                        <i className="ti ti-package" /> Marcar como atendida
+                                                    </button>
+                                                ) : <span className="solc-cell-sub">—</span>}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
             </div>
 

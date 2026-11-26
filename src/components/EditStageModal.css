@@ -102,7 +102,7 @@
 .form-group textarea:focus {
     outline: none;
     border-color: var(--module-obras);
-    box-shadow: 0 0 0 3px rgba(0, 97, 252, 0.14);
+    box-shadow: var(--shadow-focus);
 }
 
 .form-group input.error,
@@ -181,7 +181,7 @@
 
 .planning-section {
     border-color: var(--module-obras);
-    background-color: rgba(0, 97, 252, 0.05);
+    background-color: var(--brand-surface);
 }
 
 .execution-section {
@@ -399,7 +399,7 @@
 
 .btn-save:hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 97, 252, 0.35);
+    box-shadow: var(--shadow-popup);
 }
 
 /* Responsividade */

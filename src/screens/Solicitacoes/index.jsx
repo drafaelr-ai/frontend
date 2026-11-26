@@ -65,7 +65,7 @@ export default function SolicitacoesModule() {
                 </div>
                 <div className="solc-spacer" />
                 <NotificacoesDropdown user={user} />
-                <ModuleBackButton onClick={handleBack} />
+                <ModuleBackButton onClick={handleBack} tone="light" />
                 <button className="solc-back module-selector-button" onClick={onBackToSelector}>
                     <i className="ti ti-layout-grid" /> <span className="module-action-label">Módulos</span>
                 </button>
@@ -76,7 +76,7 @@ export default function SolicitacoesModule() {
             </div>
 
             <div className="solc-container">
-                <div className="solc-pagehead">
+                <div className="solc-pagehead ob-pagehead">
                     <div>
                         <h1><i className="ti ti-shopping-cart" /> Solicitações</h1>
                         <div className="solc-sub">

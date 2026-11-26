@@ -18,8 +18,8 @@
 }
 
 .topo {
-    background: var(--surface-dark, #101826);
-    color: #fff;
+    background: var(--brand-surface);
+    border-bottom: 1px solid var(--brand-border); color: var(--text-primary);
     padding: 13px 16px;
     display: flex;
     align-items: center;
@@ -32,7 +32,7 @@
     width: 17px;
     height: 17px;
     border-radius: 5px;
-    background: linear-gradient(135deg, var(--module-solicitacoes, #0EA5A4), var(--module-solicitacoes-dark, #0B7A79));
+    background: var(--brand-primary);
 }
 
 .corpo {

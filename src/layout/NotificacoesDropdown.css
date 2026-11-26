@@ -7,33 +7,23 @@
 .nd-bell {
     width: 32px;
     height: 32px;
-    background: transparent;
+    background: var(--brand-tint);
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-md);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     position: relative;
     transition: background var(--transition-fast);
-    /* Padrão para contexto de fundo CLARO (ex.: DashboardHeader). Dentro de
-       barras escuras (ex.: WindowsNavBar) o seletor abaixo sobrescreve. */
-    color: var(--text-secondary);
+    color: var(--brand-icon);
     font-size: 18px;
     flex-shrink: 0;
 }
 
 .nd-bell:hover {
-    background: var(--surface-muted);
-}
-
-/* Contexto de fundo escuro — sino precisa de cor clara pra não sumir. */
-.wnb-bar .nd-bell {
-    color: var(--text-on-dark-muted);
-}
-
-.wnb-bar .nd-bell:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--brand-surface);
+    color: var(--brand-primary);
 }
 
 .nd-badge {
@@ -82,6 +72,17 @@
     flex-direction: column;
     z-index: 100;
     animation: ndFadeIn 0.15s ease;
+}
+
+@media (max-width: 540px) {
+    .solc-navbar { position: relative; }
+
+    :is(.dh-root, .wnb-bar, .solc-navbar) .nd-container { position: static; }
+
+    :is(.dh-root, .wnb-bar, .solc-navbar) .nd-panel {
+        right: var(--space-3);
+        width: min(360px, calc(100vw - 2 * var(--space-3)));
+    }
 }
 
 @keyframes ndFadeIn {

@@ -4,9 +4,9 @@
 /* No :root (e não só no shell): os modais são portalados pro <body>, fora do
    .solc-shell — variável escopada no shell não chega neles. */
 :root {
-    --solc-accent: var(--module-solicitacoes);       /* teal — identidade do módulo */
+    --solc-accent: var(--module-solicitacoes);
     --solc-accent-dark: var(--module-solicitacoes-dark);
-    --solc-accent-soft: color-mix(in srgb, var(--module-solicitacoes) 14%, white);
+    --solc-accent-soft: var(--brand-surface);
 }
 
 .solc-shell {
@@ -27,7 +27,7 @@
 
 /* ===== navbar ===== */
 .solc-navbar {
-    background: var(--surface-dark); color: var(--text-on-dark);
+    background: var(--surface-card); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary);
     display: flex; align-items: center; gap: var(--space-4);
     padding: 0 var(--space-6); height: 52px;
 }
@@ -35,20 +35,20 @@
 .solc-logo:hover { color: var(--brand-primary); }
 .solc-logo:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 4px; border-radius: var(--radius-sm); }
 .solc-logo-dot { width: 18px; height: 18px; object-fit: contain; }
-.solc-crumbs { color: var(--text-on-dark-muted); font-size: var(--text-sm); display: flex; align-items: center; gap: var(--space-2); }
-.solc-crumbs b { color: var(--text-on-dark); font-weight: 500; }
+.solc-crumbs { color: var(--text-muted); font-size: var(--text-sm); display: flex; align-items: center; gap: var(--space-2); }
+.solc-crumbs b { color: var(--text-primary); font-weight: 500; }
 .solc-spacer { flex: 1; }
-.solc-user { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-on-dark-muted); }
+.solc-user { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .solc-user-av {
-    width: 26px; height: 26px; border-radius: var(--radius-full); background: var(--brand-primary-soft);
-    display: grid; place-items: center; color: var(--text-on-dark); font-weight: 500;
+    width: 26px; height: 26px; border-radius: var(--radius-full); background: var(--brand-tint);
+    display: grid; place-items: center; color: var(--text-primary); font-weight: 500;
 }
 .solc-back {
-    background: none; border: 1px solid var(--border-on-dark); color: var(--text-on-dark-muted);
+    background: none; border: 1px solid var(--border-default); color: var(--text-muted);
     font-family: inherit; font-size: var(--text-sm); border-radius: var(--radius-md);
     padding: var(--space-1) var(--space-3); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
 }
-.solc-back:hover { color: var(--text-on-dark); border-color: var(--border-strong); }
+.solc-back:hover { color: var(--text-primary); border-color: var(--border-strong); }
 
 /* ===== shell / pagehead ===== */
 .solc-container { max-width: 1180px; margin: 0 auto; padding: var(--space-6); }
@@ -84,6 +84,11 @@
 .solc-card-title { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-lg); font-weight: 600; }
 .solc-card-title i { color: var(--text-muted); }
 .solc-card-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.solc-card-head--filters { flex-wrap: wrap; }
+.solc-list-filters > input { width: 180px; }
+.solc-list-filters > select { width: 170px; }
+.solc-table-wrap { overflow-x: auto; }
+.solc-table-wrap .solc-table { min-width: 760px; }
 
 /* ===== buttons ===== */
 .solc-btn {
@@ -280,6 +285,15 @@
     .solc-kpis { grid-template-columns: repeat(2, 1fr); }
     .solc-row2, .solc-row3 { grid-template-columns: 1fr; }
     .solc-container { padding: var(--space-4); }
+    .solc-list-filters {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .solc-list-filters > .solc-inp { width: 100%; min-width: 0; }
+    .solc-list-filters > input,
+    .solc-list-filters > button { grid-column: 1 / -1; }
+    .solc-list-filters > button { justify-content: center; }
     .solc-item-row { grid-template-columns: minmax(0, 1fr) 80px 70px 30px; align-items: start; }
     .solc-item-row .solc-item-description { grid-column: 1; grid-row: 1; }
     .solc-item-row .solc-item-quantity { grid-column: 2; grid-row: 1; }

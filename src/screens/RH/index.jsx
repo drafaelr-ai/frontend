@@ -72,7 +72,7 @@ export default function RHModule() {
                     <i className="ti ti-chevron-right" style={{ fontSize: 13 }} /> <b>Pessoal / RH</b>
                 </div>
                 <div className="rh-spacer" />
-                <ModuleBackButton onClick={handleBack} />
+                <ModuleBackButton onClick={handleBack} tone="light" />
                 <button className="rh-back module-selector-button" onClick={onBackToSelector}>
                     <i className="ti ti-layout-grid" /> <span className="module-action-label">Módulos</span>
                 </button>
@@ -83,7 +83,7 @@ export default function RHModule() {
             </div>
 
             <div className="rh-container">
-                <div className="rh-pagehead">
+                <div className="rh-pagehead ob-pagehead">
                     <div>
                         <h1><i className="ti ti-users-group" /> Pessoal</h1>
                         <div className="rh-sub">

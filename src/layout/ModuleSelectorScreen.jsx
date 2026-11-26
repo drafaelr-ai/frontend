@@ -160,7 +160,9 @@ const ModuleSelectorScreen = ({ onSelectModule, user, allowedModules, onLogout, 
         <main className="ms-screen">
             <div className="ms-shell">
                 <header className="ms-header">
-                    <span className="ms-wordmark">Obraly</span>
+                    <span className="ms-wordmark">
+                        <img src="/obraly-mark.png" alt="" width="26" height="26" /> Obraly
+                    </span>
                     <div className="ms-header-actions">
                         <div className="ms-notif">
                             <NotificacoesDropdown user={user} triggerIcon={<img src={bellIcon} alt="" />} />

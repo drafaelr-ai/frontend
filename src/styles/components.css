@@ -4,12 +4,24 @@
  * Classes utilitárias para composição de UI. Importar em index.js APÓS tokens.css.
  */
 
+/* Faixa de entrada dos módulos, com a superfície de destaque do dashboard. */
+.ob-pagehead {
+  padding: var(--space-5);
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-xl);
+  background: var(--brand-surface);
+}
+
+@media (max-width: 720px) {
+  .ob-pagehead { padding: var(--space-4); }
+}
+
 /* ── Section Card wrapper ────────────────────────────────────── */
 
 .m-section-card {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 20px 24px;
   margin-bottom: 16px;
 }

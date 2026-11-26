@@ -54,12 +54,16 @@
     justify-content: space-between;
     margin-bottom: 24px;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius-xl);
+    background: var(--brand-surface);
 }
 
 .db-header-left h1 {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-bold);
     color: var(--text-primary);
     margin: 0 0 2px;
     line-height: 1.2;
@@ -86,8 +90,8 @@
 }
 
 .db-new-obra-btn {
-    height: 30px;
-    padding: 0 12px;
+    min-height: 38px;
+    padding: 0 var(--space-3);
     display: inline-flex;
     align-items: center;
     gap: 5px;
