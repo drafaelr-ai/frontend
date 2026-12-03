@@ -25,6 +25,7 @@ const AlmoxarifadoModule = lazy(() => import('./screens/Almoxarifado'));
 const SolicitacaoPublica = lazy(() => import('./screens/SolicitacaoPublica'));
 const EntregaPublica = lazy(() => import('./screens/EntregaPublica'));
 const AbastecimentoPublico = lazy(() => import('./screens/AbastecimentoPublico'));
+const CronogramaFinanceiroSemanal = lazy(() => import('./screens/CronogramaFinanceiro/Semanal'));
 
 const MODULOS_BASE = ['obras', 'admin', 'rh', 'frota', 'solicitacoes', 'almoxarifado'];
 const MODULOS_DERIVADOS_DE_OBRAS = ['financeiro', 'planejamento'];
@@ -45,8 +46,9 @@ function getAllowedModules(user) {
 
 function resolveModuleFromUrl(savedModule, allowedModules) {
     const params = new URLSearchParams(window.location.search);
-    if (!params.get('obra')) return savedModule;
     const page = params.get('page');
+    if (page === 'cronograma-financeiro' && allowedModules.includes('obras')) return 'obras';
+    if (!params.get('obra')) return savedModule;
     if (page === 'planejamento' && allowedModules.includes('planejamento')) return 'planejamento';
     if (PAGINAS_FINANCEIRAS.has(page) && allowedModules.includes('financeiro')) {
         return 'financeiro';
@@ -116,6 +118,9 @@ function App() {
                     const resolvedModule = resolveModuleFromUrl(savedModule, allowed);
                     if (resolvedModule && allowed.includes(resolvedModule)) {
                         setSelectedModule(resolvedModule);
+                        if (resolvedModule === 'obras' && savedModule !== 'obras') {
+                            await storeToken('selectedModule', 'obras');
+                        }
                     } else if (savedModule) {
                         await deleteToken('selectedModule');
                     }
@@ -422,12 +427,24 @@ function App() {
         );
     }
 
+    const obraParams = new URLSearchParams(window.location.search);
+    if (selectedModule === 'obras' && obraParams.get('page') === 'cronograma-financeiro') {
+        return (
+            <AuthContext.Provider value={authContextValue}>
+                <ToastContainer />
+                <Suspense fallback={<div className="loading-screen">Carregando cronograma…</div>}>
+                    <CronogramaFinanceiroSemanal />
+                </Suspense>
+            </AuthContext.Provider>
+        );
+    }
+
     return (
         <>
             <ToastContainer />
             <AuthContext.Provider value={authContextValue}>
                 {user
-                    ? (new URLSearchParams(window.location.search).get('obra')
+                    ? (obraParams.get('obra')
                         ? <ObraDetalhe moduleMode="obras" />
                         : <Dashboard />)
                     : <LoginScreen onBack={handleBackToSelector} />}

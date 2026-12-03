@@ -345,6 +345,9 @@ export default function Dashboard() {
                     </p>
                 </div>
                 <div className="db-header-actions">
+                    <a className="db-cronograma-financeiro-btn" href="?page=cronograma-financeiro">
+                        <i className="ti ti-calendar-dollar" aria-hidden="true" /> Cronograma financeiro
+                    </a>
                     <div className="db-period-toggle">
                         <span className="db-period-btn active" style={{ cursor: 'default' }}>
                             <i className="ti ti-calendar" aria-hidden="true" style={{ marginRight: 4 }} />
