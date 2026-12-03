@@ -11,8 +11,8 @@ jest.mock('../../utils/notify', () => ({ notify: { success: jest.fn() } }));
 afterEach(() => window.history.replaceState(null, '', '/'));
 
 it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão individual', async () => {
-    let pintura = { id: 1, nome: 'Pintura', total_centavos: 100000, previsao: null };
-    const material = { id: 2, nome: 'Materiais', total_centavos: 25000, previsao: null };
+    let pintura = { id: 1, nome: 'Pintura', total_centavos: 110000, saldo_centavos: 100000, pago_centavos: 10000, previsao: null };
+    const material = { id: 2, nome: 'Materiais', total_centavos: 25000, saldo_centavos: 25000, pago_centavos: 0, previsao: null };
     let grupo;
     const sucesso = dados => ({ ok: true, json: async () => dados });
     fetchWithAuth.mockImplementation(async (url, options) => {
@@ -24,7 +24,7 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
             return sucesso(pintura);
         }
         if (url.endsWith('/grupos')) {
-            grupo = { ...JSON.parse(options.body), id: 1, total_centavos: 125000, previsao: null };
+            grupo = { ...JSON.parse(options.body), id: 1, total_centavos: 135000, saldo_centavos: 125000, pago_centavos: 10000, previsao: null };
             return sucesso(grupo);
         }
         if (url.endsWith('/grupos/1/previsao')) {
@@ -44,6 +44,7 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
     fireEvent.click(abaSemanal);
     fireEvent.click(screen.getByRole('button', { name: 'Montar cronograma' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Programar Pintura' }));
+    expect(screen.getByText('Saldo a pagar').parentElement).toHaveTextContent('R$ 1.000,00');
     fireEvent.change(screen.getByLabelText('Início da previsão'), { target: { value: '2026-12-02' } });
     fireEvent.change(screen.getByLabelText('Valor semanal (R$)'), { target: { value: '300' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar previsão' }));

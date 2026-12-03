@@ -9,7 +9,7 @@ export default function GrupoServicos({ grupo, servicos, onClose, onSave, onRemo
     const [salvando, setSalvando] = useState(false);
     const [confirmando, setConfirmando] = useState(false);
     const [erro, setErro] = useState('');
-    const total = servicos.reduce((soma, item) => soma + (selecionados.has(item.id) ? item.total_centavos : 0), 0);
+    const total = servicos.reduce((soma, item) => soma + (selecionados.has(item.id) ? item.saldo_centavos : 0), 0);
     const termo = busca.trim().toLocaleLowerCase('pt-BR');
     const exibidos = servicos.filter(item => item.nome.toLocaleLowerCase('pt-BR').includes(termo));
 
@@ -83,7 +83,7 @@ export default function GrupoServicos({ grupo, servicos, onClose, onSave, onRemo
                                         <input type="checkbox" checked={selecionados.has(item.id)} disabled={salvando}
                                             onChange={event => marcar(item.id, event.target.checked)} />
                                         <span>{item.nome}</span>
-                                        <strong>{formatCurrency(item.total_centavos / 100)}</strong>
+                                        <strong>{formatCurrency(item.saldo_centavos / 100)}</strong>
                                     </label>
                                 </li>
                             ))}

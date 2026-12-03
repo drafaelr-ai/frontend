@@ -38,16 +38,16 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
     const [inicio, setInicio] = useState(() => servico.previsao?.semana_inicio ||
         new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date()));
     const [valor, setValor] = useState(() => servico.previsao
-        ? emReais(Math.min(servico.total_centavos, servico.previsao.valor_semanal_centavos)) : '');
+        ? emReais(Math.min(servico.saldo_centavos, servico.previsao.valor_semanal_centavos)) : '');
     const [salvando, setSalvando] = useState(false);
     const [confirmarRemocao, setConfirmarRemocao] = useState(false);
     const [erro, setErro] = useState('');
     const semanal = lerCentavos(valor);
     const inicioValido = dataValida(inicio);
-    const podePrever = inicioValido && semanal > 0 && semanal <= servico.total_centavos;
+    const podePrever = inicioValido && semanal > 0 && semanal <= servico.saldo_centavos;
     const cabemSemanas = podePrever &&
-        (+dataUTC(inicio) + (Math.ceil(servico.total_centavos / semanal) - 1) * MS_SEMANA <= +dataUTC(DATA_LIMITE));
-    const previa = cabemSemanas ? dadosDoPlano(servico.total_centavos, inicio, semanal) : null;
+        (+dataUTC(inicio) + (Math.ceil(servico.saldo_centavos / semanal) - 1) * MS_SEMANA <= +dataUTC(DATA_LIMITE));
+    const previa = cabemSemanas ? dadosDoPlano(servico.saldo_centavos, inicio, semanal) : null;
 
     async function salvar(method) {
         setSalvando(true);
@@ -71,7 +71,7 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
     function enviar(event) {
         event.preventDefault();
         if (!inicioValido) return setErro('Informe uma data válida para o início.');
-        if (!podePrever) return setErro('Informe um valor semanal positivo até o total do serviço.');
+        if (!podePrever) return setErro('Informe um valor semanal positivo até o saldo a pagar.');
         if (!previa) return setErro('A previsão ultrapassa o limite de datas. Aumente o valor semanal.');
         return salvar('PUT');
     }
@@ -106,7 +106,7 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
             ) : (
             <form id="cfs-form" className="cfs-form" onSubmit={enviar}>
                 <div className="cfs-form-total">
-                    <span>{servico.servico_ids ? 'Total do grupo' : 'Total do serviço'}</span><strong>{moeda(servico.total_centavos)}</strong>
+                    <span>Saldo a pagar</span><strong>{moeda(servico.saldo_centavos)}</strong>
                 </div>
                 {temPrevisoesIndividuais && <small>A previsão do grupo terá prioridade sobre as previsões individuais dos itens.</small>}
                 <label>
@@ -150,16 +150,18 @@ function ListaServicos({ itens, nomesDosServicos, onProgramar, onEditarGrupo }) 
                             <div className="cfs-service">
                                 <div>
                                     <strong>{item.nome}</strong>
-                                    <small>{item.previsao ? `Início em ${dataBR(item.previsao.semana_inicio)}`
-                                        : item.total_centavos > 0 ? 'A programar' : 'Sem valor cadastrado'}</small>
+                                    <small>{item.previsao && item.saldo_centavos > 0 ? `Início em ${dataBR(item.previsao.semana_inicio)}`
+                                        : item.saldo_centavos > 0 ? 'A programar' : item.total_centavos ? 'Sem saldo a pagar' : 'Sem valor cadastrado'}</small>
                                 </div>
-                                <div><small>Valor total</small><strong>{moeda(item.total_centavos)}</strong></div>
+                                <div><small>Saldo a pagar</small><strong>{moeda(item.saldo_centavos)}</strong>
+                                    {item.pago_centavos > 0 && <small>{moeda(item.pago_centavos)} já pagos</small>}</div>
                                 <div><small>Valor semanal</small>
-                                    <strong>{item.previsao ? moeda(Math.min(item.total_centavos, item.previsao.valor_semanal_centavos)) : '—'}</strong>
+                                    <strong>{item.previsao && item.saldo_centavos > 0
+                                        ? moeda(Math.min(item.saldo_centavos, item.previsao.valor_semanal_centavos)) : '—'}</strong>
                                 </div>
                                 <button type="button" className="cfs-btn" aria-haspopup="dialog"
                                     aria-label={`${item.previsao ? 'Editar' : 'Programar'} ${item.nome}`}
-                                    disabled={!item.previsao && item.total_centavos <= 0} onClick={() => onProgramar(item)}>
+                                    disabled={!item.previsao && item.saldo_centavos <= 0} onClick={() => onProgramar(item)}>
                                     {item.previsao ? 'Editar' : 'Programar'}
                                 </button>
                             </div>
@@ -220,11 +222,11 @@ function PrevisaoDaObra({ obraId }) {
     const itens = [...grupos, ...servicos.filter(servico => !idsAgrupados.has(servico.id))];
     const nomesDosServicos = new Map(servicos.map(s => [s.id, s.nome]));
     const itensComPrevisao = [...grupos, ...servicos.filter(s => !idsComPrevisaoDeGrupo.has(s.id))];
-    const planos = itensComPrevisao.filter(item => item.previsao && item.total_centavos > 0).map(item => ({
+    const planos = itensComPrevisao.filter(item => item.previsao && item.saldo_centavos > 0).map(item => ({
         ...item,
-        ...dadosDoPlano(item.total_centavos, item.previsao.semana_inicio, item.previsao.valor_semanal_centavos),
+        ...dadosDoPlano(item.saldo_centavos, item.previsao.semana_inicio, item.previsao.valor_semanal_centavos),
     }));
-    const total = servicos.reduce((soma, servico) => soma + servico.total_centavos, 0);
+    const total = servicos.reduce((soma, servico) => soma + servico.saldo_centavos, 0);
     const programado = planos.reduce((soma, plano) => soma + plano.total, 0);
     const periodo = periodoCronograma(planos);
     const item = dialogo?.item;
@@ -261,7 +263,7 @@ function PrevisaoDaObra({ obraId }) {
     return (
         <>
             <dl className="cfs-totais">
-                <div><dt>Total dos serviços</dt><dd>{moeda(total)}</dd></div>
+                <div><dt>Saldo dos serviços</dt><dd>{moeda(total)}</dd></div>
                 <div><dt>Total programado</dt><dd>{moeda(programado)}</dd></div>
                 <div><dt>A programar</dt><dd>{moeda(total - programado)}</dd></div>
             </dl>
