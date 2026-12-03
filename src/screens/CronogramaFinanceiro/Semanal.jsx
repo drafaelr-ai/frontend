@@ -5,6 +5,7 @@ import Modal from '../../components/Modal/Modal';
 import { formatCurrency } from '../../utils/format';
 import { notify } from '../../utils/notify';
 import DashboardHeader from '../Dashboard/components/DashboardHeader';
+import GrupoServicos from './GrupoServicos';
 import './Semanal.css';
 
 const MS_DIA = 86400000;
@@ -43,6 +44,7 @@ function centavosAte(plano, semana) {
 }
 
 const rota = obraId => `${API_URL}/obras/${obraId}/cronograma-financeiro/semanal`;
+const chaveDoItem = item => `${item.servico_ids ? 'grupo' : 'servico'}-${item.id}`;
 
 async function lerResposta(res, mensagem) {
     const dados = await res.json().catch(() => null);
@@ -50,11 +52,11 @@ async function lerResposta(res, mensagem) {
     return dados;
 }
 
-function EditorPrevisao({ servico, obraId, onClose, onSaved }) {
+function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, onSaved }) {
     const [inicio, setInicio] = useState(() => servico.previsao?.semana_inicio ||
         new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date()));
     const [valor, setValor] = useState(() => servico.previsao
-        ? emReais(servico.previsao.valor_semanal_centavos) : '');
+        ? emReais(Math.min(servico.total_centavos, servico.previsao.valor_semanal_centavos)) : '');
     const [salvando, setSalvando] = useState(false);
     const [confirmarRemocao, setConfirmarRemocao] = useState(false);
     const [erro, setErro] = useState('');
@@ -75,7 +77,7 @@ function EditorPrevisao({ servico, obraId, onClose, onSaved }) {
             if (method === 'PUT') {
                 options.body = JSON.stringify({ semana_inicio: semanaInicio, valor_semanal_centavos: semanal });
             }
-            const res = await fetchWithAuth(`${rota(obraId)}/servicos/${servico.id}`, options);
+            const res = await fetchWithAuth(endpoint, options);
             const atualizado = await lerResposta(res, 'Não foi possível atualizar a previsão.');
             onSaved(atualizado);
             notify.success(method === 'DELETE' ? 'Previsão removida.' : 'Previsão salva.');
@@ -117,11 +119,16 @@ function EditorPrevisao({ servico, obraId, onClose, onSaved }) {
                 </button>
             </>}
         >
-            {confirmarRemocao ? <p>Remover a previsão semanal deste serviço?</p> : (
+            {confirmarRemocao ? (
+                <p>{temPrevisoesIndividuais
+                    ? 'Remover a previsão do grupo e retomar as previsões individuais salvas?'
+                    : 'Remover esta previsão semanal?'}</p>
+            ) : (
             <form id="cfs-form" className="cfs-form" onSubmit={enviar}>
                 <div className="cfs-form-total">
-                    <span>Total do serviço</span><strong>{moeda(servico.total_centavos)}</strong>
+                    <span>{servico.servico_ids ? 'Total do grupo' : 'Total do serviço'}</span><strong>{moeda(servico.total_centavos)}</strong>
                 </div>
+                {temPrevisoesIndividuais && <small>A previsão do grupo terá prioridade sobre as previsões individuais dos itens.</small>}
                 <label>
                     Início da previsão
                     <input type="date" min="0001-01-01" max="9999-12-26" required
@@ -146,9 +153,9 @@ function EditorPrevisao({ servico, obraId, onClose, onSaved }) {
     );
 }
 
-function CalendarioSemanal({ planos }) {
+function CalendarioSemanal({ planos, onEditar }) {
     const [deslocamento, setDeslocamento] = useState(0);
-    if (!planos.length) return <p className="cfs-empty">Programe um serviço para gerar a previsão semanal.</p>;
+    if (!planos.length) return null;
 
     const inicio = planos.reduce((menor, plano) => menor < plano.inicio ? menor : plano.inicio, planos[0].inicio);
     const fim = planos.reduce((maior, plano) => maior > plano.fim ? maior : plano.fim, planos[0].fim);
@@ -159,7 +166,7 @@ function CalendarioSemanal({ planos }) {
         const instante = +dataUTC(inicioSemana);
         const valores = planos.map(plano => {
             const acumulado = centavosAte(plano, instante);
-            return { id: plano.id, nome: plano.nome, acumulado, valor: acumulado - centavosAte(plano, instante - 7 * MS_DIA) };
+            return { ...plano, acumulado, valor: acumulado - centavosAte(plano, instante - 7 * MS_DIA) };
         });
         return {
             inicio: inicioSemana,
@@ -182,7 +189,15 @@ function CalendarioSemanal({ planos }) {
                         {semana.servicos.length ? (
                             <ul>
                                 {semana.servicos.map(linha => (
-                                    <li key={linha.id}><span>{linha.nome}</span><strong>{moeda(linha.valor)}</strong></li>
+                                    <li key={chaveDoItem(linha)}>
+                                        <span>{linha.nome}</span>
+                                        <div className="cfs-week-actions">
+                                            <strong>{moeda(linha.valor)}</strong>
+                                            <button type="button" className="cfs-btn"
+                                                aria-label={`Editar previsão de ${linha.nome}`} aria-haspopup="dialog"
+                                                onClick={() => onEditar(linha)}>Editar</button>
+                                        </div>
+                                    </li>
                                 ))}
                             </ul>
                         ) : <p className="cfs-empty">Sem desembolsos nesta semana.</p>}
@@ -202,12 +217,61 @@ function CalendarioSemanal({ planos }) {
     );
 }
 
+function ListaServicos({ itens, nomesDosServicos, onProgramar, onEditarGrupo }) {
+    const [busca, setBusca] = useState('');
+    const termo = busca.trim().toLocaleLowerCase('pt-BR');
+    const exibidos = itens.filter(item => item.nome.toLocaleLowerCase('pt-BR').includes(termo));
+    return (
+        <>
+            <div className="cfs-panel-header">
+                <input type="search" aria-label="Buscar serviço ou grupo" placeholder="Buscar serviço ou grupo"
+                    value={busca} onChange={event => setBusca(event.target.value)} />
+            </div>
+            {exibidos.length ? (
+                <ul className="cfs-services">
+                    {exibidos.map(item => (
+                        <li key={chaveDoItem(item)}>
+                            <div className="cfs-service">
+                                <div>
+                                    <strong>{item.nome}</strong>
+                                    <small>{item.previsao ? `Início em ${dataBR(item.previsao.semana_inicio)}`
+                                        : item.total_centavos > 0 ? 'A programar' : 'Sem valor cadastrado'}</small>
+                                </div>
+                                <div><small>Valor total</small><strong>{moeda(item.total_centavos)}</strong></div>
+                                <div><small>Valor semanal</small>
+                                    <strong>{item.previsao ? moeda(Math.min(item.total_centavos, item.previsao.valor_semanal_centavos)) : '—'}</strong>
+                                </div>
+                                <button type="button" className="cfs-btn" aria-haspopup="dialog"
+                                    aria-label={`${item.previsao ? 'Editar' : 'Programar'} ${item.nome}`}
+                                    disabled={!item.previsao && item.total_centavos <= 0} onClick={() => onProgramar(item)}>
+                                    {item.previsao ? 'Editar' : 'Programar'}
+                                </button>
+                            </div>
+                            {item.servico_ids && (
+                                <div className="cfs-group-actions">
+                                    <details>
+                                        <summary>{item.servico_ids.length} itens agrupados</summary>
+                                        <ul>
+                                            {item.servico_ids.map(id => <li key={id}>{nomesDosServicos.get(id)}</li>)}
+                                        </ul>
+                                    </details>
+                                    <button type="button" className="cfs-btn" aria-label={`Editar grupo ${item.nome}`}
+                                        aria-haspopup="dialog" onClick={() => onEditarGrupo(item)}>Editar grupo</button>
+                                </div>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            ) : <p className="cfs-empty">Nenhum serviço ou grupo encontrado.</p>}
+        </>
+    );
+}
+
 function PrevisaoDaObra({ obraId }) {
     const [resultado, setResultado] = useState(null);
     const [tentativa, setTentativa] = useState(0);
-    const [edicao, setEdicao] = useState(null);
+    const [dialogo, setDialogo] = useState(null);
     const [aba, setAba] = useState('servicos');
-    const [busca, setBusca] = useState('');
 
     useEffect(() => {
         const ctrl = new AbortController();
@@ -215,7 +279,7 @@ function PrevisaoDaObra({ obraId }) {
             .then(res => lerResposta(res, 'Não foi possível carregar os serviços desta obra.'))
             .then(dados => {
                 if (!Array.isArray(dados.servicos)) throw new Error('Resposta inválida ao carregar serviços.');
-                if (!ctrl.signal.aborted) setResultado({ servicos: dados.servicos });
+                if (!ctrl.signal.aborted) setResultado({ servicos: dados.servicos, grupos: dados.grupos ?? [] });
             })
             .catch(erro => {
                 if (!ctrl.signal.aborted) setResultado({ erro: erro.message });
@@ -232,23 +296,49 @@ function PrevisaoDaObra({ obraId }) {
         }}>Tentar novamente</button>
     </div>;
 
-    const { servicos } = resultado;
+    const { servicos, grupos } = resultado;
     if (!servicos.length) return <p className="cfs-empty">Esta obra ainda não tem serviços cadastrados.</p>;
 
-    const planos = servicos.filter(s => s.previsao && s.total_centavos > 0).map(servico => ({
-        id: servico.id,
-        nome: servico.nome,
-        ...dadosDoPlano(servico.total_centavos, servico.previsao.semana_inicio, servico.previsao.valor_semanal_centavos),
+    const idsAgrupados = new Set(grupos.flatMap(grupo => grupo.servico_ids));
+    const idsComPrevisaoDeGrupo = new Set(grupos.filter(grupo => grupo.previsao).flatMap(grupo => grupo.servico_ids));
+    const itens = [...grupos, ...servicos.filter(servico => !idsAgrupados.has(servico.id))];
+    const nomesDosServicos = new Map(servicos.map(s => [s.id, s.nome]));
+    const itensComPrevisao = [...grupos, ...servicos.filter(s => !idsComPrevisaoDeGrupo.has(s.id))];
+    const planos = itensComPrevisao.filter(item => item.previsao && item.total_centavos > 0).map(item => ({
+        ...item,
+        ...dadosDoPlano(item.total_centavos, item.previsao.semana_inicio, item.previsao.valor_semanal_centavos),
     }));
     const total = servicos.reduce((soma, servico) => soma + servico.total_centavos, 0);
     const programado = planos.reduce((soma, plano) => soma + plano.total, 0);
-    const planoPorServico = new Map(planos.map(plano => [plano.id, plano]));
-    const termo = busca.trim().toLocaleLowerCase('pt-BR');
-    const exibidos = servicos.filter(s => s.nome.toLocaleLowerCase('pt-BR').includes(termo));
+    const item = dialogo?.item;
+    const abrirPrevisao = item => setDialogo({ tipo: 'previsao', item });
+    const abrirGrupo = item => setDialogo({ tipo: 'grupo', item });
+    const fechar = () => setDialogo(null);
 
-    function atualizar(servico) {
-        setResultado({ servicos: servicos.map(item => item.id === servico.id ? servico : item) });
-        setEdicao(null);
+    function atualizar(atualizado) {
+        const lista = atualizado.servico_ids ? 'grupos' : 'servicos';
+        setResultado(atual => ({
+            ...atual,
+            [lista]: atual[lista].some(registro => registro.id === atualizado.id)
+                ? atual[lista].map(registro => registro.id === atualizado.id ? atualizado : registro)
+                : [...atual[lista], atualizado],
+        }));
+        fechar();
+    }
+
+    async function salvarGrupo(dados) {
+        const url = `${rota(obraId)}/grupos${item ? `/${item.id}` : ''}`;
+        const res = await fetchWithAuth(url, { method: item ? 'PUT' : 'POST', body: JSON.stringify(dados) });
+        atualizar(await lerResposta(res, 'Não foi possível salvar o grupo.'));
+        notify.success(item ? 'Grupo atualizado.' : 'Grupo criado.');
+    }
+
+    async function desagrupar() {
+        const res = await fetchWithAuth(`${rota(obraId)}/grupos/${item.id}`, { method: 'DELETE' });
+        if (!res.ok) await lerResposta(res, 'Não foi possível desagrupar os itens.');
+        setResultado(atual => ({ ...atual, grupos: atual.grupos.filter(grupo => grupo.id !== item.id) }));
+        fechar();
+        notify.success('Itens desagrupados.');
     }
 
     return (
@@ -258,46 +348,48 @@ function PrevisaoDaObra({ obraId }) {
                 <div><dt>Total programado</dt><dd>{moeda(programado)}</dd></div>
                 <div><dt>A programar</dt><dd>{moeda(total - programado)}</dd></div>
             </dl>
-            <div className="cfs-tabs" aria-label="Visualização do cronograma">
-                <button type="button" aria-pressed={aba === 'servicos'} onClick={() => setAba('servicos')}>Serviços</button>
-                <button type="button" aria-pressed={aba === 'semanal'} onClick={() => setAba('semanal')}>Previsão semanal</button>
+            <div className="cfs-toolbar">
+                <div className="cfs-tabs" role="group" aria-label="Visualização do cronograma">
+                    <button type="button" aria-pressed={aba === 'servicos'} onClick={() => setAba('servicos')}>Serviços</button>
+                    <button type="button" aria-pressed={aba === 'semanal'} onClick={() => setAba('semanal')}>Previsão semanal</button>
+                </div>
+                <div className="cfs-toolbar-actions">
+                    <button type="button" className="cfs-btn" aria-haspopup="dialog" onClick={() => abrirGrupo()}>
+                        <i className="ti ti-layers-intersect" aria-hidden="true" /> Agrupar itens
+                    </button>
+                    {aba === 'semanal' && (
+                        <button type="button" className="cfs-btn cfs-btn--primary" aria-haspopup="dialog"
+                            onClick={() => setDialogo({ tipo: 'seletor' })}>
+                            <i className="ti ti-plus" aria-hidden="true" /> {planos.length ? 'Programar desembolso' : 'Montar cronograma'}
+                        </button>
+                    )}
+                </div>
             </div>
-            {aba === 'semanal' ? <CalendarioSemanal planos={planos} /> : (
+            {aba === 'semanal' ? (
+                planos.length ? <CalendarioSemanal planos={planos} onEditar={abrirPrevisao} />
+                    : <p className="cfs-empty">Escolha um serviço ou grupo para programar o primeiro desembolso.</p>
+            ) : (
                 <section className="cfs-panel" aria-label="Serviços da obra">
-                    <div className="cfs-panel-header">
-                        <p>Valores de mão de obra e material cadastrados em cada serviço.</p>
-                        <input type="search" aria-label="Buscar serviço" placeholder="Buscar serviço"
-                            value={busca} onChange={e => setBusca(e.target.value)} />
-                    </div>
-                    {exibidos.length ? (
-                        <ul className="cfs-services">
-                            {exibidos.map(servico => {
-                                const plano = planoPorServico.get(servico.id);
-                                return (
-                                    <li className="cfs-service" key={servico.id}>
-                                        <div><strong>{servico.nome}</strong>
-                                            <small>{plano ? `Início em ${dataBR(plano.inicio)}`
-                                                : servico.total_centavos > 0 ? 'A programar' : 'Sem valor cadastrado'}</small>
-                                        </div>
-                                        <div><small>Valor total</small><strong>{moeda(servico.total_centavos)}</strong></div>
-                                        <div><small>Valor semanal</small>
-                                            <strong>{plano ? moeda(Math.min(plano.total, plano.semanal)) : '—'}</strong>
-                                        </div>
-                                        <button type="button" className="cfs-btn"
-                                            aria-label={`${servico.previsao ? 'Editar' : 'Programar'} ${servico.nome}`}
-                                            disabled={!servico.previsao && servico.total_centavos <= 0}
-                                            onClick={() => setEdicao(servico)}>
-                                            {servico.previsao ? 'Editar' : 'Programar'}
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    ) : <p className="cfs-empty">Nenhum serviço encontrado.</p>}
+                    <ListaServicos itens={itens} nomesDosServicos={nomesDosServicos}
+                        onProgramar={abrirPrevisao} onEditarGrupo={abrirGrupo} />
                 </section>
             )}
-            {edicao && <EditorPrevisao servico={edicao} obraId={obraId}
-                onClose={() => setEdicao(null)} onSaved={atualizar} />}
+            {dialogo?.tipo === 'seletor' && (
+                <Modal isOpen id="cfs-seletor" width="large" scrollBody
+                    title="Escolher serviço ou grupo" onClose={fechar}>
+                    <ListaServicos itens={itens} nomesDosServicos={nomesDosServicos}
+                        onProgramar={abrirPrevisao} onEditarGrupo={abrirGrupo} />
+                </Modal>
+            )}
+            {dialogo?.tipo === 'grupo' && (
+                <GrupoServicos grupo={item} onClose={fechar} onSave={salvarGrupo} onRemove={desagrupar}
+                    servicos={servicos.filter(servico => !idsAgrupados.has(servico.id) || item?.servico_ids.includes(servico.id))} />
+            )}
+            {dialogo?.tipo === 'previsao' && (
+                <EditorPrevisao servico={item} onClose={fechar} onSaved={atualizar}
+                    endpoint={`${rota(obraId)}${item.servico_ids ? `/grupos/${item.id}/previsao` : `/servicos/${item.id}`}`}
+                    temPrevisoesIndividuais={item.servico_ids?.some(id => servicos.some(s => s.id === id && s.previsao))} />
+            )}
         </>
     );
 }

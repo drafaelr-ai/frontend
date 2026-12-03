@@ -30,7 +30,7 @@
     gap: var(--space-3);
 }
 
-.cfs-header p, .cfs-panel-header p {
+.cfs-header p {
     margin: 5px 0 0;
     color: var(--text-muted);
     font-size: var(--text-sm);
@@ -46,7 +46,7 @@
 
 .cfs-header label { width: min(100%, 320px); }
 
-.cfs-root input, .cfs-root select, .cfs-form input {
+.cfs-root select, .cfs-panel-header input, .cfs-form input:not([type="checkbox"]) {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
@@ -88,16 +88,20 @@
 }
 .cfs-totais > div:nth-child(2) { background: var(--brand-surface); }
 
-.cfs-tabs {
+.cfs-toolbar, .cfs-tabs, .cfs-toolbar-actions {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
-    padding-bottom: 10px;
 }
+
+.cfs-toolbar { justify-content: space-between; margin-bottom: var(--space-3); }
 
 .cfs-tabs button, .cfs-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     min-height: 40px;
     padding: 6px 12px;
     border: 1px solid var(--border-default);
@@ -133,6 +137,31 @@
 .cfs-service button { justify-self: end; }
 .cfs-service strong, .cfs-week strong { font-variant-numeric: tabular-nums; }
 
+.cfs-group-actions {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0 var(--space-4) var(--space-3);
+}
+.cfs-group-actions details { min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.cfs-group-actions summary { cursor: pointer; color: var(--brand-primary); padding: 8px 0; }
+.cfs-group-actions ul { margin: 0; padding-inline-start: 20px; }
+
+.cfs-group-checklist { list-style: none; margin: 0; padding: 0; }
+.cfs-group-checklist label {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.cfs-group-checklist input { width: 18px; height: 18px; accent-color: var(--brand-primary); }
+.cfs-group-checklist strong { font-variant-numeric: tabular-nums; }
+
 .cfs-weeks, .cfs-form { display: grid; gap: var(--space-3); }
 .cfs-week summary {
     display: grid;
@@ -155,6 +184,13 @@
     overflow-wrap: anywhere;
 }
 .cfs-week li strong { flex-shrink: 0; }
+.cfs-week-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
 .cfs-pagination {
     display: flex;
     justify-content: space-between;
@@ -180,7 +216,7 @@
 }
 .cfs-form-total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .cfs-preview { display: grid; gap: 4px; font-size: var(--text-sm); }
-.cfs-root :focus-visible, .cfs-form :focus-visible, .cfs-btn:focus-visible {
+.cfs-root :focus-visible, .cfs-form :focus-visible, .cfs-panel-header :focus-visible, .cfs-btn:focus-visible {
     outline: 2px solid var(--brand-primary);
     outline-offset: 2px;
 }
