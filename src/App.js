@@ -47,7 +47,8 @@ function getAllowedModules(user) {
 function resolveModuleFromUrl(savedModule, allowedModules) {
     const params = new URLSearchParams(window.location.search);
     const page = params.get('page');
-    if (page === 'cronograma-financeiro' && allowedModules.includes('obras')) return 'obras';
+    const rotaDeObras = page === 'cronograma-financeiro' || (page === 'orcamento-eng' && params.has('obra'));
+    if (rotaDeObras && allowedModules.includes('obras')) return 'obras';
     if (!params.get('obra')) return savedModule;
     if (page === 'planejamento' && allowedModules.includes('planejamento')) return 'planejamento';
     if (PAGINAS_FINANCEIRAS.has(page) && allowedModules.includes('financeiro')) {

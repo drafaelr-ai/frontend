@@ -713,6 +713,16 @@ const NovaEtapaModal = ({ onClose, onSave, etapaParaEditar = null }) => {
 // COMPONENTE: MODAL NOVO ITEM
 // =====================================================
 
+const UNIDADES_ORCAMENTO = [
+    ['m²', 'Metro quadrado'],
+    ['m³', 'Metro cúbico'],
+    ['m', 'Metro linear'],
+    ['kg', 'Quilograma'],
+    ['un', 'Unidade'],
+    ['pt', 'Ponto'],
+    ['vb', 'Verba'],
+];
+
 const NovoItemModal = ({ onClose, onSave, etapas, etapaId, apiUrl, itemParaEditar = null }) => {
     const isEdicao = !!itemParaEditar;
     
@@ -733,6 +743,8 @@ const NovoItemModal = ({ onClose, onSave, etapas, etapaId, apiUrl, itemParaEdita
         servico_id: itemParaEditar?.servico_id || null,
         salvar_biblioteca: !isEdicao
     });
+    const unidadesImportadas = [...new Set([itemParaEditar?.unidade, form.unidade])]
+        .filter(unidade => unidade && !UNIDADES_ORCAMENTO.some(([padrao]) => padrao === unidade));
     
     // NOVO: Estados para modo de entrada (unitário ou total)
     const [modoEntradaMO, setModoEntradaMO] = useState('unitario'); // 'unitario' ou 'total'
@@ -902,8 +914,9 @@ const NovoItemModal = ({ onClose, onSave, etapas, etapaId, apiUrl, itemParaEdita
                             />
                         </div>
                         <div style={styles.formGroup}>
-                            <label style={styles.formLabel}>Unidade *</label>
-                            <select 
+                            <label style={styles.formLabel} htmlFor="orcamento-item-unidade">Unidade *</label>
+                            <select
+                                id="orcamento-item-unidade"
                                 style={styles.formInput}
                                 value={form.unidade}
                                 onChange={e => {
@@ -917,13 +930,12 @@ const NovoItemModal = ({ onClose, onSave, etapas, etapaId, apiUrl, itemParaEdita
                                     });
                                 }}
                             >
-                                <option value="m²">m² - Metro quadrado</option>
-                                <option value="m³">m³ - Metro cúbico</option>
-                                <option value="m">m - Metro linear</option>
-                                <option value="kg">kg - Quilograma</option>
-                                <option value="un">un - Unidade</option>
-                                <option value="pt">pt - Ponto</option>
-                                <option value="vb">vb - Verba</option>
+                                {UNIDADES_ORCAMENTO.map(([valor, nome]) => (
+                                    <option key={valor} value={valor}>{valor} - {nome}</option>
+                                ))}
+                                {unidadesImportadas.map(unidade => (
+                                    <option key={unidade} value={unidade}>{unidade}</option>
+                                ))}
                             </select>
                         </div>
                     </div>
