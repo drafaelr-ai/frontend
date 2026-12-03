@@ -272,6 +272,7 @@
     .frota-bar-label { width: 120px; }
     .frota-card { padding: var(--space-4); }
     .frota-table-wrap .frota-table { min-width: 780px; }
+    .frota-documentos-wrap .frota-table { min-width: 380px; }
     .frota-efrotas-status { align-items: flex-start; }
     .frota-efrotas-status-actions { width: 100%; }
 }

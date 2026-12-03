@@ -39,7 +39,7 @@ export function DetalheVeiculo({ veiculo, obras, imoveis, condutores, onVoltar, 
     const [sub, setSub] = useState('docs');
     const [dados, setDados] = useState({ docs: null, movs: null, manut: null, abast: null, multas: null });
     const [modalMover, setModalMover] = useState(false);
-    const [modalDoc, setModalDoc] = useState(false);
+    const [modalDoc, setModalDoc] = useState(null);
     const [modalManut, setModalManut] = useState(false);
     const [modalAbast, setModalAbast] = useState(false);
     const [abastecimentoEditando, setAbastecimentoEditando] = useState(null);
@@ -70,10 +70,15 @@ export function DetalheVeiculo({ veiculo, obras, imoveis, condutores, onVoltar, 
     useEffect(() => { carregarSub(sub); }, [sub, carregarSub]);
 
     const abrirArquivo = async (tipo, id) => {
+        const aba = window.open('about:blank', '_blank');
+        if (aba) aba.opener = null;
         try {
             const r = await frotaApi.arquivoUrl(tipo, id);
-            if (r.url) window.open(r.url, '_blank', 'noopener');
+            if (!r.url) throw new Error('Arquivo não encontrado.');
+            if (aba) aba.location.replace(r.url);
+            else window.location.assign(r.url);
         } catch (e) {
+            aba?.close();
             logger.error('arquivo frota', e);
             notify.error(e.message || 'Erro ao abrir arquivo.');
         }
@@ -145,6 +150,9 @@ export function DetalheVeiculo({ veiculo, obras, imoveis, condutores, onVoltar, 
                     </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button className="frota-btn frota-btn-secondary frota-btn-sm" onClick={() => setModalDoc({ arquivoObrigatorio: true })}>
+                        <i className="ti ti-paperclip" aria-hidden="true" /> Anexar documento
+                    </button>
                     <button className="frota-btn frota-btn-secondary frota-btn-sm" onClick={() => setModalEditar(true)}>
                         <i className="ti ti-pencil" /> Editar veículo
                     </button>
@@ -173,7 +181,7 @@ export function DetalheVeiculo({ veiculo, obras, imoveis, condutores, onVoltar, 
                     </button>
                 ))}
                 <span style={{ flex: 1 }} />
-                {sub === 'docs' && <button className="frota-btn frota-btn-primary frota-btn-sm" onClick={() => setModalDoc(true)}><i className="ti ti-plus" /> Documento</button>}
+                {sub === 'docs' && <button className="frota-btn frota-btn-secondary frota-btn-sm" onClick={() => setModalDoc({})}><i className="ti ti-plus" aria-hidden="true" /> Novo documento</button>}
                 {sub === 'manut' && <button className="frota-btn frota-btn-primary frota-btn-sm" onClick={() => setModalManut(true)}><i className="ti ti-plus" /> Manutenção</button>}
                 {sub === 'abast' && <button className="frota-btn frota-btn-primary frota-btn-sm" onClick={() => setModalAbast(true)}><i className="ti ti-plus" /> Abastecimento</button>}
                 {sub === 'multas' && <button className="frota-btn frota-btn-primary frota-btn-sm" onClick={() => setModalMulta(true)}><i className="ti ti-plus" /> Multa</button>}
@@ -182,6 +190,7 @@ export function DetalheVeiculo({ veiculo, obras, imoveis, condutores, onVoltar, 
             {lista == null ? <div className="frota-loading">Carregando…</div> : (
                 <>
                     {sub === 'docs' && (
+                        <div className="frota-table-wrap frota-documentos-wrap">
                         <table className="frota-table">
                             <thead><tr><th>Documento</th><th>Vencimento</th><th>Valor</th><th>Arquivo</th><th></th></tr></thead>
                             <tbody>
@@ -193,15 +202,22 @@ export function DetalheVeiculo({ veiculo, obras, imoveis, condutores, onVoltar, 
                                             <td><div className="frota-cell-main">{tipoDocLabel(d.tipo)}</div>{d.descricao && <div className="frota-cell-sub">{d.descricao}</div>}</td>
                                             <td>{dataBR(d.data_vencimento)} {vb && <span className={`frota-badge ${vb.cls}`} style={{ marginLeft: 6 }}>{vb.label}</span>}</td>
                                             <td className="frota-valor">{d.valor != null ? brl(d.valor) : '—'}</td>
-                                            <td>{d.arquivo_url
-                                                ? <button className="frota-btn frota-btn-text frota-btn-sm" onClick={() => abrirArquivo('documento', d.id)}><i className="ti ti-external-link" /> Abrir</button>
-                                                : <span className="frota-muted">—</span>}</td>
+                                            <td>
+                                                {d.arquivo_url && <button className="frota-btn frota-btn-text frota-btn-sm" onClick={() => abrirArquivo('documento', d.id)}>
+                                                    <i className="ti ti-external-link" aria-hidden="true" /> Abrir
+                                                </button>}
+                                                <button className="frota-btn frota-btn-text frota-btn-sm"
+                                                    onClick={() => setModalDoc({ documento: d })}>
+                                                    <i className="ti ti-paperclip" aria-hidden="true" /> {d.arquivo_url ? 'Substituir' : 'Anexar'}
+                                                </button>
+                                            </td>
                                             <td><button className="frota-btn frota-btn-text frota-btn-sm" title="Remover" onClick={() => removerItem('docs', d.id)}><i className="ti ti-trash" /></button></td>
                                         </tr>
                                     );
                                 })}
                             </tbody>
                         </table>
+                        </div>
                     )}
 
                     {sub === 'movs' && (
@@ -306,9 +322,14 @@ export function DetalheVeiculo({ veiculo, obras, imoveis, condutores, onVoltar, 
                 onSaved={() => { setModalMover(false); onChanged?.(); carregarSub('movs'); }}
             />
             <DocumentoVeiculoModal
-                isOpen={modalDoc} veiculo={veiculo}
-                onClose={() => setModalDoc(false)}
-                onSaved={() => { setModalDoc(false); carregarSub('docs'); }}
+                isOpen={Boolean(modalDoc)} veiculo={veiculo}
+                documento={modalDoc?.documento} arquivoObrigatorio={modalDoc?.arquivoObrigatorio}
+                onClose={() => setModalDoc(null)}
+                onSaved={() => {
+                    setModalDoc(null);
+                    if (sub === 'docs') carregarSub('docs');
+                    else setSub('docs');
+                }}
             />
             <ManutencaoFrotaModal
                 isOpen={modalManut} veiculos={[veiculo]} veiculoFixo={veiculo}
@@ -360,6 +381,7 @@ export default function VeiculosFrota({ obras, imoveis, condutores, reloadRefs, 
     const [filtroTipo, setFiltroTipo] = useState('');
     const [busca, setBusca] = useState('');
     const [modal, setModal] = useState({ open: false, veiculo: null });
+    const [veiculoAnexo, setVeiculoAnexo] = useState(null);
     const [detalheId, setDetalheId] = useState(null);
     const reqIdRef = useRef(0);
 
@@ -454,6 +476,7 @@ export default function VeiculosFrota({ obras, imoveis, condutores, reloadRefs, 
                 </div>
 
                 {loading ? <div className="frota-loading">Carregando…</div> : (
+                    <div className="frota-table-wrap">
                     <table className="frota-table">
                         <thead><tr><th>Veículo</th><th>Tipo</th><th>Local atual</th><th>Condutor</th><th>KM</th><th>Status</th><th></th></tr></thead>
                         <tbody>
@@ -473,6 +496,10 @@ export default function VeiculosFrota({ obras, imoveis, condutores, reloadRefs, 
                                         <td><span className={`frota-badge ${sb.cls}`}>{sb.label}</span></td>
                                         <td onClick={e => e.stopPropagation()}>
                                             <button className="frota-btn frota-btn-text frota-btn-sm" title="Detalhes" onClick={() => setDetalheId(v.id)}><i className="ti ti-eye" /></button>
+                                            <button className="frota-btn frota-btn-text frota-btn-sm" title="Anexar documento"
+                                                aria-label={`Anexar documento de ${placaBR(v.placa)}`} onClick={() => setVeiculoAnexo(v)}>
+                                                <i className="ti ti-paperclip" aria-hidden="true" />
+                                            </button>
                                             <button className="frota-btn frota-btn-text frota-btn-sm" title="Editar" onClick={() => setModal({ open: true, veiculo: v })}><i className="ti ti-pencil" /></button>
                                             {v.status !== 'inativo' && <button className="frota-btn frota-btn-text frota-btn-sm" title="Inativar" onClick={() => inativar(v)}><i className="ti ti-trash" /></button>}
                                         </td>
@@ -481,6 +508,7 @@ export default function VeiculosFrota({ obras, imoveis, condutores, reloadRefs, 
                             })}
                         </tbody>
                     </table>
+                    </div>
                 )}
                 <div className="frota-hint"><i className="ti ti-info-circle" /> Clique num veículo para ver documentos, movimentações, manutenções, abastecimentos e multas.</div>
             </div>
@@ -492,6 +520,14 @@ export default function VeiculosFrota({ obras, imoveis, condutores, reloadRefs, 
                 imoveis={imoveis}
                 onClose={() => setModal({ open: false, veiculo: null })}
                 onSaved={onSaved}
+            />
+            <DocumentoVeiculoModal
+                isOpen={Boolean(veiculoAnexo)} veiculo={veiculoAnexo} arquivoObrigatorio
+                onClose={() => setVeiculoAnexo(null)}
+                onSaved={() => {
+                    setDetalheId(veiculoAnexo.id);
+                    setVeiculoAnexo(null);
+                }}
             />
         </>
     );
