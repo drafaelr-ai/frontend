@@ -10,6 +10,8 @@
 .fin-global-search input { width: 100%; border: 0; outline: 0; background: transparent; font: inherit; }
 .fin-global-new { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--brand-primary); color: #fff; font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; cursor: pointer;  }
 .fin-global-new:hover { background: var(--brand-primary-soft); }
+.fin-global-forecast { color: var(--brand-primary); background: var(--surface-card); border: 1px solid var(--border-default); text-decoration: none; }
+.fin-global-forecast:hover { background: var(--surface-subtle); }
 .fin-global-new:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
 .fin-global-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .fin-global-kpis article { display: grid; grid-template-columns: 36px 1fr; gap: 2px 10px; padding: 16px; background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 14px; box-shadow: var(--shadow-card); }

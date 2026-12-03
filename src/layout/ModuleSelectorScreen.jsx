@@ -21,6 +21,7 @@ import './ModuleSelectorScreen.css';
 const MODULES = [
     { id: 'obras', icon: buildingIcon, title: 'Obras', description: 'Acompanhe as obras, os orçamentos e os pagamentos.' },
     { id: 'financeiro', icon: financeIcon, title: 'Financeiro', description: 'Pagamentos e caixa' },
+    { id: 'previsao-financeira', icon: calendarIcon, title: 'Previsão financeira', description: 'Desembolsos por semana' },
     { id: 'planejamento', icon: calendarIcon, title: 'Planejamento', description: 'Cronograma e atividades' },
     { id: 'admin', icon: homeIcon, title: 'Administração', description: 'Patrimônio e despesas' },
     { id: 'rh', icon: peopleIcon, title: 'Pessoal / RH', description: 'Equipe e encargos' },
@@ -29,7 +30,7 @@ const MODULES = [
     { id: 'almoxarifado', icon: stockIcon, title: 'Almoxarifado', description: 'Estoque e equipamentos' },
 ];
 
-const SHORTCUT_ORDER = ['financeiro', 'planejamento', 'solicitacoes', 'almoxarifado', 'frota', 'rh', 'admin'];
+const SHORTCUT_ORDER = ['financeiro', 'previsao-financeira', 'planejamento', 'solicitacoes', 'almoxarifado', 'frota', 'rh', 'admin'];
 const MOD_LABEL = { obras: 'OBRAS', financeiro: 'FIN.', planejamento: 'PLAN.', admin: 'ADM', rh: 'RH', frota: 'FROTA', solicitacoes: 'COMPRAS', almoxarifado: 'ALMOX.' };
 
 function Vencidos({ total }) {

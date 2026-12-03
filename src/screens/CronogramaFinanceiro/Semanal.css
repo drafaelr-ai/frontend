@@ -15,8 +15,13 @@
     gap: 6px;
     min-height: 38px;
     margin: 4px 0 10px;
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--brand-primary);
+    font: inherit;
     font-weight: 600;
+    cursor: pointer;
     text-decoration: none;
 }
 
@@ -96,6 +101,39 @@
 }
 
 .cfs-toolbar { justify-content: space-between; margin-bottom: var(--space-3); }
+.cfs-fontes { margin: var(--space-4) 0; }
+.cfs-lancamentos-acoes { justify-content: flex-end; }
+
+.cfs-lancamentos-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-2);
+}
+
+.cfs-lancamentos-filtros > span { align-self: center; font-size: var(--text-sm); }
+.cfs-lancamentos-lista { list-style: none; padding: 0; margin: 0; }
+.cfs-lancamento {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(130px, 155px);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border-subtle);
+    overflow-wrap: anywhere;
+}
+
+.cfs-form .cfs-lancamento-check {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 40px;
+    cursor: pointer;
+}
+
+.cfs-lancamento-check input { width: 18px; height: 18px; accent-color: var(--brand-primary); }
+.cfs-lancamento small { display: block; color: var(--text-muted); font-weight: 400; }
+.cfs-lancamento > strong { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 
 .cfs-tabs button, .cfs-btn {
     display: inline-flex;
@@ -225,6 +263,8 @@
 }
 
 @media (max-width: 600px) {
+    .cfs-lancamento { grid-template-columns: minmax(0, 1fr) auto; }
+    .cfs-lancamento > label:last-child:not(:first-child) { grid-column: 1 / -1; }
     .cfs-totais { gap: 6px; }
     .cfs-totais > div { padding: 9px; }
     .cfs-totais dd { overflow-wrap: anywhere; }

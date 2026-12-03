@@ -43,8 +43,10 @@ export default function CompartilharCronograma({ endpoint, obraId, periodo, onCl
         setGerando(true);
         setErro('');
         try {
-            const params = new URLSearchParams({ de, ate });
-            const resposta = await fetchWithAuthTimeout(`${endpoint}?${params}`, { cache: 'no-store' });
+            const url = new URL(endpoint, window.location.origin);
+            url.searchParams.set('de', de);
+            url.searchParams.set('ate', ate);
+            const resposta = await fetchWithAuthTimeout(url.href, { cache: 'no-store' });
             if (!resposta.ok) {
                 const dados = await resposta.json().catch(() => ({}));
                 throw new Error(dados.erro || 'Não foi possível gerar o PDF.');

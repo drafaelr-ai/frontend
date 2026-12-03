@@ -28,7 +28,7 @@ const AbastecimentoPublico = lazy(() => import('./screens/AbastecimentoPublico')
 const CronogramaFinanceiroSemanal = lazy(() => import('./screens/CronogramaFinanceiro/Semanal'));
 
 const MODULOS_BASE = ['obras', 'admin', 'rh', 'frota', 'solicitacoes', 'almoxarifado'];
-const MODULOS_DERIVADOS_DE_OBRAS = ['financeiro', 'planejamento'];
+const MODULOS_DERIVADOS_DE_OBRAS = ['financeiro', 'previsao-financeira', 'planejamento'];
 const TODOS_MODULOS = ['obras', ...MODULOS_DERIVADOS_DE_OBRAS, 'admin', 'rh', 'frota', 'solicitacoes', 'almoxarifado'];
 const PAGINAS_FINANCEIRAS = new Set(['financeiro', 'pagamento', 'boletos', 'relatorios', 'caixa']);
 const APP_HISTORY_KEY = 'obralyAppScreen';
@@ -47,7 +47,8 @@ function getAllowedModules(user) {
 function resolveModuleFromUrl(savedModule, allowedModules) {
     const params = new URLSearchParams(window.location.search);
     const page = params.get('page');
-    const rotaDeObras = page === 'cronograma-financeiro' || (page === 'orcamento-eng' && params.has('obra'));
+    if (page === 'cronograma-financeiro' && allowedModules.includes('previsao-financeira')) return 'previsao-financeira';
+    const rotaDeObras = page === 'orcamento-eng' && params.has('obra');
     if (rotaDeObras && allowedModules.includes('obras')) return 'obras';
     if (!params.get('obra')) return savedModule;
     if (page === 'planejamento' && allowedModules.includes('planejamento')) return 'planejamento';
@@ -208,6 +209,14 @@ function App() {
     };
 
     const handleNavigateBack = async () => {
+        if (selectedModule === 'previsao-financeira') {
+            if (window.history.state?.[APP_HISTORY_KEY] === 'module:previsao-financeira') {
+                window.history.back();
+            } else {
+                await handleBackToSelector();
+            }
+            return;
+        }
         // Page changes inside a work use pushState, so the global button can
         // respect the exact in-app history. A directly opened/reloaded work has
         // no safe history marker; in that case, return to its module home.
@@ -429,7 +438,7 @@ function App() {
     }
 
     const obraParams = new URLSearchParams(window.location.search);
-    if (selectedModule === 'obras' && obraParams.get('page') === 'cronograma-financeiro') {
+    if (selectedModule === 'previsao-financeira') {
         return (
             <AuthContext.Provider value={authContextValue}>
                 <ToastContainer />

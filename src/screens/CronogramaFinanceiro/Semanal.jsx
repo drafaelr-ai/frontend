@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../auth/AuthContext';
 import { fetchWithAuth } from '../../auth/fetchWithAuth';
 import { API_URL } from '../../config';
 import Modal from '../../components/Modal/Modal';
@@ -7,10 +8,11 @@ import { notify } from '../../utils/notify';
 import DashboardHeader from '../Dashboard/components/DashboardHeader';
 import CompartilharCronograma from './CompartilharCronograma';
 import GrupoServicos from './GrupoServicos';
-import { DATA_LIMITE, MS_DIA, MS_SEMANA, dataBR, dataUTC, dataValida, fimDaSemana, periodoCronograma, somarDias } from './datasCronograma';
+import CalendarioSemanal from './CalendarioSemanal';
+import LancamentosPrevisao from './LancamentosPrevisao';
+import { DATA_LIMITE, MS_SEMANA, dataBR, dataUTC, dataValida, dadosDoPlano, fimDaSemana, periodoCronograma } from './datasCronograma';
 import './Semanal.css';
 
-const SEMANAS_POR_PAGINA = 8;
 const moeda = centavos => formatCurrency(centavos / 100);
 const emReais = centavos => (centavos / 100).toFixed(2).replace('.', ',');
 
@@ -21,23 +23,6 @@ function lerCentavos(texto) {
     if (!partes) return null;
     const centavos = Number(partes[1]) * 100 + Number((partes[2] ?? '').padEnd(2, '0'));
     return Number.isSafeInteger(centavos) ? centavos : null;
-}
-
-function dadosDoPlano(total, inicio, semanal) {
-    const semanas = Math.ceil(total / semanal);
-    return {
-        inicio,
-        fim: somarDias(inicio, (semanas - 1) * 7),
-        semanas,
-        ultima: total - (semanas - 1) * semanal,
-        total,
-        semanal,
-    };
-}
-
-function parcelasAte(plano, instante) {
-    const semanasDecorridas = Math.floor((instante - +dataUTC(plano.inicio)) / MS_SEMANA) + 1;
-    return Math.max(0, Math.min(plano.semanas, semanasDecorridas));
 }
 
 const rota = obraId => `${API_URL}/obras/${obraId}/cronograma-financeiro/semanal`;
@@ -145,76 +130,6 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
             )}
             {erro && <p className="cfs-error" role="alert">{erro}</p>}
         </Modal>
-    );
-}
-
-function CalendarioSemanal({ planos, periodo, onEditar }) {
-    const [deslocamento, setDeslocamento] = useState(0);
-    const { inicio, quantidade } = periodo;
-    const pagina = Math.min(deslocamento, Math.floor((quantidade - 1) / SEMANAS_POR_PAGINA) * SEMANAS_POR_PAGINA);
-    const semanas = Array.from({ length: Math.min(SEMANAS_POR_PAGINA, quantidade - pagina) }, (_, i) => {
-        const inicioSemana = somarDias(inicio, (pagina + i) * 7);
-        const fimSemana = fimDaSemana(inicioSemana);
-        const antesDaSemana = +dataUTC(inicioSemana) - MS_DIA;
-        const ateDomingo = +dataUTC(fimSemana);
-        const valores = planos.map(plano => {
-            const parcelas = parcelasAte(plano, ateDomingo);
-            const acumulado = Math.min(plano.total, parcelas * plano.semanal);
-            const anterior = Math.min(plano.total, parcelasAte(plano, antesDaSemana) * plano.semanal);
-            const valor = acumulado - anterior;
-            return { ...plano, acumulado, valor, data: valor > 0 ? somarDias(plano.inicio, (parcelas - 1) * 7) : null };
-        });
-        return {
-            numero: pagina + i + 1,
-            inicio: inicioSemana,
-            fim: fimSemana,
-            total: valores.reduce((soma, linha) => soma + linha.valor, 0),
-            acumulado: valores.reduce((soma, linha) => soma + linha.acumulado, 0),
-            servicos: valores.filter(linha => linha.valor > 0).sort((a, b) => a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome)),
-        };
-    });
-    return (
-        <>
-            <div className="cfs-weeks">
-                {semanas.map(semana => (
-                    <details key={semana.inicio} className="cfs-week">
-                        <summary>
-                            <i className="ti ti-chevron-right" aria-hidden="true" />
-                            <span className="cfs-week-date">
-                                <strong>Semana {semana.numero}</strong>
-                                <small>{dataBR(semana.inicio)} a {dataBR(semana.fim)}</small>
-                            </span>
-                            <span><small>Na semana</small><strong>{moeda(semana.total)}</strong></span>
-                            <span><small>Acumulado</small><strong>{moeda(semana.acumulado)}</strong></span>
-                        </summary>
-                        {semana.servicos.length ? (
-                            <ul>
-                                {semana.servicos.map(linha => (
-                                    <li key={chaveDoItem(linha)}>
-                                        <span>{linha.nome}<small>{dataBR(linha.data)}</small></span>
-                                        <div className="cfs-week-actions">
-                                            <strong>{moeda(linha.valor)}</strong>
-                                            <button type="button" className="cfs-btn"
-                                                aria-label={`Editar previsão de ${linha.nome}`} aria-haspopup="dialog"
-                                                onClick={() => onEditar(linha)}>Editar</button>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : <p className="cfs-empty">Sem desembolsos nesta semana.</p>}
-                    </details>
-                ))}
-            </div>
-            {quantidade > SEMANAS_POR_PAGINA && (
-                <nav className="cfs-pagination" aria-label="Semanas da previsão">
-                    <button className="cfs-btn" type="button" disabled={pagina === 0}
-                        onClick={() => setDeslocamento(pagina - SEMANAS_POR_PAGINA)}>Anteriores</button>
-                    <span>Semanas {pagina + 1}–{pagina + semanas.length} de {quantidade}</span>
-                    <button className="cfs-btn" type="button" disabled={pagina + semanas.length >= quantidade}
-                        onClick={() => setDeslocamento(pagina + SEMANAS_POR_PAGINA)}>Próximas</button>
-                </nav>
-            )}
-        </>
     );
 }
 
@@ -404,13 +319,19 @@ function PrevisaoDaObra({ obraId }) {
 }
 
 export default function CronogramaFinanceiroSemanal() {
+    const { onBackToSelector } = useAuth();
     const [resultado, setResultado] = useState(null);
     const [tentativa, setTentativa] = useState(0);
     const [obraId, setObraId] = useState(() => new URLSearchParams(window.location.search).get('projeto') || '');
+    const [fonte, setFonte] = useState(() => {
+        const params = new URLSearchParams(window.location.search);
+        return params.get('fonte') || (params.has('page') ? 'servicos' : 'financeiro');
+    });
+    const financeira = fonte === 'financeiro';
 
     useEffect(() => {
         const ctrl = new AbortController();
-        fetchWithAuth(`${API_URL}/obras?incluir_arquivadas=true`, { signal: ctrl.signal })
+        fetchWithAuth(`${API_URL}/obras?mostrar_concluidas=true&incluir_arquivadas=true`, { signal: ctrl.signal })
             .then(res => lerResposta(res, 'Não foi possível carregar as obras.'))
             .then(dados => {
                 const obras = Array.isArray(dados) ? dados : dados.obras;
@@ -426,12 +347,14 @@ export default function CronogramaFinanceiroSemanal() {
     const obras = resultado?.obras ?? [];
     const obraSelecionada = obras.find(obra => String(obra.id) === obraId);
 
-    function escolherObra(event) {
-        const id = event.target.value;
+    function atualizarFiltro(origem, id) {
         const url = new URL(window.location.href);
+        url.searchParams.set('page', 'cronograma-financeiro');
+        url.searchParams.set('fonte', origem);
         if (id) url.searchParams.set('projeto', id);
         else url.searchParams.delete('projeto');
         window.history.replaceState(window.history.state, '', url);
+        setFonte(origem);
         setObraId(id);
     }
 
@@ -439,18 +362,19 @@ export default function CronogramaFinanceiroSemanal() {
         <div className="db-root">
             <DashboardHeader />
             <main className="cfs-root">
-                <a href={window.location.pathname} className="cfs-back">
-                    <i className="ti ti-arrow-left" aria-hidden="true" /> Obras
-                </a>
+                <button type="button" onClick={onBackToSelector} className="cfs-back">
+                    <i className="ti ti-arrow-left" aria-hidden="true" /> Painel principal
+                </button>
                 <div className="cfs-header ob-pagehead">
                     <div>
-                        <h1>Cronograma financeiro</h1>
-                        <p>Planeje os desembolsos semanais dos serviços da obra.</p>
+                        <h1>Previsão financeira</h1>
+                        <p>Organize os desembolsos da semana com os lançamentos do Financeiro ou os serviços das obras.</p>
                     </div>
                     <label>
                         Obra
-                        <select value={obraSelecionada ? obraId : ''} disabled={!obras.length} onChange={escolherObra}>
-                            <option value="">Selecione uma obra</option>
+                        <select value={obraSelecionada ? obraId : ''} disabled={!obras.length}
+                            onChange={event => atualizarFiltro(fonte, event.target.value)}>
+                            <option value="">{financeira ? 'Todas as obras' : 'Selecione uma obra'}</option>
                             {obras.map(obra => (
                                 <option key={obra.id} value={obra.id}>
                                     {obra.nome}{obra.arquivada ? ' (arquivada)' : obra.concluida ? ' (concluída)' : ''}
@@ -459,6 +383,12 @@ export default function CronogramaFinanceiroSemanal() {
                         </select>
                     </label>
                 </div>
+                <nav className="cfs-tabs cfs-fontes" aria-label="Fonte da previsão financeira">
+                    <button type="button" aria-pressed={financeira}
+                        onClick={() => atualizarFiltro('financeiro', obraId)}>Lançamentos do Financeiro</button>
+                    <button type="button" aria-pressed={!financeira}
+                        onClick={() => atualizarFiltro('servicos', obraId)}>Serviços das obras</button>
+                </nav>
                 {!resultado && <p className="cfs-empty" role="status">Carregando obras…</p>}
                 {resultado?.erro && <div className="cfs-empty">
                     <p className="cfs-error" role="alert">{resultado.erro}</p>
@@ -468,8 +398,11 @@ export default function CronogramaFinanceiroSemanal() {
                     }}>Tentar novamente</button>
                 </div>}
                 {resultado?.obras && !obras.length && <p className="cfs-empty">Nenhuma obra disponível.</p>}
-                {obras.length > 0 && !obraSelecionada && <p className="cfs-empty">Selecione a obra para carregar seus serviços.</p>}
-                {obraSelecionada && <PrevisaoDaObra key={obraId} obraId={obraId} />}
+                {financeira && obras.length > 0 && <LancamentosPrevisao
+                    key={obraSelecionada?.id ?? 'todas'} obraId={obraSelecionada?.id} />}
+                {!financeira && obras.length > 0 && !obraSelecionada &&
+                    <p className="cfs-empty">Selecione a obra para montar o cronograma financeiro dos serviços.</p>}
+                {!financeira && obraSelecionada && <PrevisaoDaObra key={obraId} obraId={obraId} />}
             </main>
         </div>
     );

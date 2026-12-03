@@ -1,11 +1,14 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { AuthContext } from '../../auth/AuthContext';
 import { fetchWithAuth } from '../../auth/fetchWithAuth';
 import CronogramaFinanceiroSemanal from './Semanal';
 
 jest.mock('../../auth/fetchWithAuth', () => ({ fetchWithAuth: jest.fn() }));
 jest.mock('../Dashboard/components/DashboardHeader', () => () => null);
 jest.mock('../../utils/notify', () => ({ notify: { success: jest.fn() } }));
+
+afterEach(() => window.history.replaceState(null, '', '/'));
 
 it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão individual', async () => {
     let pintura = { id: 1, nome: 'Pintura', total_centavos: 100000, previsao: null };
@@ -14,6 +17,7 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
     const sucesso = dados => ({ ok: true, json: async () => dados });
     fetchWithAuth.mockImplementation(async (url, options) => {
         if (url.includes('/obras?')) return sucesso([{ id: 9, nome: 'Galpão' }]);
+        if (url.endsWith('/previsao-financeira/lancamentos')) return sucesso({ lancamentos: [] });
         if (url.endsWith('/semanal')) return sucesso({ servicos: [pintura, material], grupos: [] });
         if (url.endsWith('/servicos/1')) {
             pintura = { ...pintura, previsao: JSON.parse(options.body) };
@@ -30,8 +34,11 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
         throw Error(url);
     });
 
-    render(<CronogramaFinanceiroSemanal />);
+    render(<AuthContext.Provider value={{ onBackToSelector: jest.fn() }}>
+        <CronogramaFinanceiroSemanal />
+    </AuthContext.Provider>);
     await screen.findByRole('option', { name: 'Galpão' });
+    fireEvent.click(screen.getByRole('button', { name: 'Serviços das obras' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Obra' }), { target: { value: '9' } });
     const abaSemanal = await screen.findByRole('button', { name: 'Previsão semanal' });
     fireEvent.click(abaSemanal);

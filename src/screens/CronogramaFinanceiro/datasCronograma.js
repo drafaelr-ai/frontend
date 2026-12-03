@@ -22,3 +22,15 @@ export function periodoCronograma(planos) {
     const fim = inicioDaSemana(ultimo);
     return { inicio, quantidade: (+dataUTC(fim) - +dataUTC(inicio)) / MS_SEMANA + 1 };
 }
+
+export function dadosDoPlano(total, inicio, semanal) {
+    const semanas = Math.ceil(total / semanal);
+    return {
+        inicio,
+        fim: somarDias(inicio, (semanas - 1) * 7),
+        semanas,
+        ultima: total - (semanas - 1) * semanal,
+        total,
+        semanal,
+    };
+}

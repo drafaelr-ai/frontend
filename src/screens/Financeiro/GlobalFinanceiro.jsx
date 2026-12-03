@@ -205,6 +205,10 @@ export default function GlobalFinanceiro() {
                                 placeholder="Buscar obra..."
                             />
                         </label>
+                        <a className="fin-global-new fin-global-forecast" href="?page=cronograma-financeiro&amp;fonte=financeiro">
+                            <i className="ti ti-calendar-dollar" aria-hidden="true" />
+                            Previsão financeira
+                        </a>
                         <button className="fin-global-new" type="button" onClick={openNewPayment} disabled={loading || !activeRows.length}>
                             <i className="ti ti-plus" aria-hidden="true" />
                             Novo lançamento
