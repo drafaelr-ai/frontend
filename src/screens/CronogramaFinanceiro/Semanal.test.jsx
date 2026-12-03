@@ -37,10 +37,11 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
     fireEvent.click(abaSemanal);
     fireEvent.click(screen.getByRole('button', { name: 'Montar cronograma' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Programar Pintura' }));
-    fireEvent.change(screen.getByLabelText('Início da previsão'), { target: { value: '2026-11-30' } });
+    fireEvent.change(screen.getByLabelText('Início da previsão'), { target: { value: '2026-12-02' } });
     fireEvent.change(screen.getByLabelText('Valor semanal (R$)'), { target: { value: '300' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar previsão' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(pintura.previsao.semana_inicio).toBe('2026-12-02');
 
     fireEvent.click(screen.getByRole('button', { name: 'Agrupar itens' }));
     const modal = within(screen.getByRole('dialog'));
@@ -54,7 +55,7 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
 
     fireEvent.click(screen.getByRole('button', { name: 'Programar desembolso' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Programar Serviço X' }));
-    fireEvent.change(screen.getByLabelText('Início da previsão'), { target: { value: '2026-11-30' } });
+    fireEvent.change(screen.getByLabelText('Início da previsão'), { target: { value: '2026-12-03' } });
     fireEvent.change(screen.getByLabelText('Valor semanal (R$)'), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar previsão' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -62,6 +63,8 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
     expect(screen.getByText('Total programado').parentElement).toHaveTextContent('R$ 1.250,00');
     const semana = screen.getByText('30/11/2026 a 06/12/2026');
     fireEvent.click(semana);
+    expect(within(semana.closest('details')).getByText('Semana 1')).toBeInTheDocument();
+    expect(within(semana.closest('details')).getByText('03/12/2026')).toBeInTheDocument();
     expect(screen.queryByText('Pintura')).not.toBeInTheDocument();
     fireEvent.click(within(semana.closest('details')).getByRole('button', { name: 'Editar previsão de Serviço X' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remover previsão' }));

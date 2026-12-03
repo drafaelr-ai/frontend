@@ -46,7 +46,7 @@
 
 .cfs-header label { width: min(100%, 320px); }
 
-.cfs-root select, .cfs-panel-header input, .cfs-form input:not([type="checkbox"]) {
+.cfs-root select, .cfs-form select, .cfs-panel-header input, .cfs-form input:not([type="checkbox"]) {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
@@ -112,6 +112,7 @@
     font-size: var(--text-sm);
     font-weight: 600;
     cursor: pointer;
+    text-decoration: none;
 }
 
 .cfs-btn:hover:not(:disabled), .cfs-tabs button:hover { background: var(--surface-muted); }
@@ -163,6 +164,8 @@
 .cfs-group-checklist strong { font-variant-numeric: tabular-nums; }
 
 .cfs-weeks, .cfs-form { display: grid; gap: var(--space-3); }
+.cfs-periodo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.cfs-form p { margin: 0; }
 .cfs-week summary {
     display: grid;
     grid-template-columns: auto minmax(0, 2fr) repeat(2, minmax(0, 1fr));
@@ -173,7 +176,7 @@
 }
 .cfs-week summary::-webkit-details-marker { display: none; }
 .cfs-week[open] summary > i { transform: rotate(90deg); }
-.cfs-week-date { font-weight: 600; }
+.cfs-week-date { display: grid; gap: 3px; }
 .cfs-week li {
     display: flex;
     justify-content: space-between;

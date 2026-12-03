@@ -5,17 +5,14 @@ import Modal from '../../components/Modal/Modal';
 import { formatCurrency } from '../../utils/format';
 import { notify } from '../../utils/notify';
 import DashboardHeader from '../Dashboard/components/DashboardHeader';
+import CompartilharCronograma from './CompartilharCronograma';
 import GrupoServicos from './GrupoServicos';
+import { DATA_LIMITE, MS_DIA, MS_SEMANA, dataBR, dataUTC, dataValida, fimDaSemana, periodoCronograma, somarDias } from './datasCronograma';
 import './Semanal.css';
 
-const MS_DIA = 86400000;
 const SEMANAS_POR_PAGINA = 8;
-const dataUTC = iso => new Date(`${iso}T00:00:00Z`);
-const somarDias = (iso, dias) => new Date(+dataUTC(iso) + dias * MS_DIA).toISOString().slice(0, 10);
-const segunda = iso => somarDias(iso, -((dataUTC(iso).getUTCDay() + 6) % 7));
 const moeda = centavos => formatCurrency(centavos / 100);
 const emReais = centavos => (centavos / 100).toFixed(2).replace('.', ',');
-const dataBR = iso => iso.split('-').reverse().join('/');
 
 function lerCentavos(texto) {
     let valor = texto.trim();
@@ -38,9 +35,9 @@ function dadosDoPlano(total, inicio, semanal) {
     };
 }
 
-function centavosAte(plano, semana) {
-    const semanasDecorridas = (semana - +dataUTC(plano.inicio)) / (7 * MS_DIA) + 1;
-    return Math.min(plano.total, Math.max(0, semanasDecorridas) * plano.semanal);
+function parcelasAte(plano, instante) {
+    const semanasDecorridas = Math.floor((instante - +dataUTC(plano.inicio)) / MS_SEMANA) + 1;
+    return Math.max(0, Math.min(plano.semanas, semanasDecorridas));
 }
 
 const rota = obraId => `${API_URL}/obras/${obraId}/cronograma-financeiro/semanal`;
@@ -61,13 +58,11 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
     const [confirmarRemocao, setConfirmarRemocao] = useState(false);
     const [erro, setErro] = useState('');
     const semanal = lerCentavos(valor);
-    const semanaInicio = /^\d{4}-\d{2}-\d{2}$/.test(inicio) && Number.isFinite(+dataUTC(inicio))
-        ? segunda(inicio) : null;
-    const ultimaData = +dataUTC('9999-12-26');
-    const podePrever = semanaInicio && semanal > 0 && semanal <= servico.total_centavos;
+    const inicioValido = dataValida(inicio);
+    const podePrever = inicioValido && semanal > 0 && semanal <= servico.total_centavos;
     const cabemSemanas = podePrever &&
-        (+dataUTC(semanaInicio) + (Math.ceil(servico.total_centavos / semanal) - 1) * 7 * MS_DIA <= ultimaData);
-    const previa = cabemSemanas ? dadosDoPlano(servico.total_centavos, semanaInicio, semanal) : null;
+        (+dataUTC(inicio) + (Math.ceil(servico.total_centavos / semanal) - 1) * MS_SEMANA <= +dataUTC(DATA_LIMITE));
+    const previa = cabemSemanas ? dadosDoPlano(servico.total_centavos, inicio, semanal) : null;
 
     async function salvar(method) {
         setSalvando(true);
@@ -75,7 +70,7 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
         try {
             const options = { method };
             if (method === 'PUT') {
-                options.body = JSON.stringify({ semana_inicio: semanaInicio, valor_semanal_centavos: semanal });
+                options.body = JSON.stringify({ semana_inicio: inicio, valor_semanal_centavos: semanal });
             }
             const res = await fetchWithAuth(endpoint, options);
             const atualizado = await lerResposta(res, 'Não foi possível atualizar a previsão.');
@@ -90,7 +85,7 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
 
     function enviar(event) {
         event.preventDefault();
-        if (!semanaInicio) return setErro('Informe uma data válida para o início.');
+        if (!inicioValido) return setErro('Informe uma data válida para o início.');
         if (!podePrever) return setErro('Informe um valor semanal positivo até o total do serviço.');
         if (!previa) return setErro('A previsão ultrapassa o limite de datas. Aumente o valor semanal.');
         return salvar('PUT');
@@ -131,7 +126,7 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
                 {temPrevisoesIndividuais && <small>A previsão do grupo terá prioridade sobre as previsões individuais dos itens.</small>}
                 <label>
                     Início da previsão
-                    <input type="date" min="0001-01-01" max="9999-12-26" required
+                    <input type="date" min="0001-01-01" max={DATA_LIMITE} required
                         value={inicio} disabled={salvando} onChange={e => setInicio(e.target.value)} />
                 </label>
                 <label>
@@ -142,8 +137,8 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
                 {previa && (
                     <div className="cfs-preview" role="status">
                         <strong>{previa.semanas} {previa.semanas === 1 ? 'semana' : 'semanas'} de desembolso</strong>
-                        <span>De {dataBR(previa.inicio)} a {dataBR(somarDias(previa.fim, 6))}</span>
-                        <span>Valor na última semana <strong>{moeda(previa.ultima)}</strong></span>
+                        <span>Primeiro desembolso em {dataBR(previa.inicio)}</span>
+                        <span>Último desembolso em {dataBR(previa.fim)} de <strong>{moeda(previa.ultima)}</strong></span>
                     </div>
                 )}
             </form>
@@ -153,26 +148,29 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
     );
 }
 
-function CalendarioSemanal({ planos, onEditar }) {
+function CalendarioSemanal({ planos, periodo, onEditar }) {
     const [deslocamento, setDeslocamento] = useState(0);
-    if (!planos.length) return null;
-
-    const inicio = planos.reduce((menor, plano) => menor < plano.inicio ? menor : plano.inicio, planos[0].inicio);
-    const fim = planos.reduce((maior, plano) => maior > plano.fim ? maior : plano.fim, planos[0].fim);
-    const quantidade = (+dataUTC(fim) - +dataUTC(inicio)) / (MS_DIA * 7) + 1;
+    const { inicio, quantidade } = periodo;
     const pagina = Math.min(deslocamento, Math.floor((quantidade - 1) / SEMANAS_POR_PAGINA) * SEMANAS_POR_PAGINA);
     const semanas = Array.from({ length: Math.min(SEMANAS_POR_PAGINA, quantidade - pagina) }, (_, i) => {
         const inicioSemana = somarDias(inicio, (pagina + i) * 7);
-        const instante = +dataUTC(inicioSemana);
+        const fimSemana = fimDaSemana(inicioSemana);
+        const antesDaSemana = +dataUTC(inicioSemana) - MS_DIA;
+        const ateDomingo = +dataUTC(fimSemana);
         const valores = planos.map(plano => {
-            const acumulado = centavosAte(plano, instante);
-            return { ...plano, acumulado, valor: acumulado - centavosAte(plano, instante - 7 * MS_DIA) };
+            const parcelas = parcelasAte(plano, ateDomingo);
+            const acumulado = Math.min(plano.total, parcelas * plano.semanal);
+            const anterior = Math.min(plano.total, parcelasAte(plano, antesDaSemana) * plano.semanal);
+            const valor = acumulado - anterior;
+            return { ...plano, acumulado, valor, data: valor > 0 ? somarDias(plano.inicio, (parcelas - 1) * 7) : null };
         });
         return {
+            numero: pagina + i + 1,
             inicio: inicioSemana,
+            fim: fimSemana,
             total: valores.reduce((soma, linha) => soma + linha.valor, 0),
             acumulado: valores.reduce((soma, linha) => soma + linha.acumulado, 0),
-            servicos: valores.filter(linha => linha.valor > 0),
+            servicos: valores.filter(linha => linha.valor > 0).sort((a, b) => a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome)),
         };
     });
     return (
@@ -182,7 +180,10 @@ function CalendarioSemanal({ planos, onEditar }) {
                     <details key={semana.inicio} className="cfs-week">
                         <summary>
                             <i className="ti ti-chevron-right" aria-hidden="true" />
-                            <span className="cfs-week-date">{dataBR(semana.inicio)} a {dataBR(somarDias(semana.inicio, 6))}</span>
+                            <span className="cfs-week-date">
+                                <strong>Semana {semana.numero}</strong>
+                                <small>{dataBR(semana.inicio)} a {dataBR(semana.fim)}</small>
+                            </span>
                             <span><small>Na semana</small><strong>{moeda(semana.total)}</strong></span>
                             <span><small>Acumulado</small><strong>{moeda(semana.acumulado)}</strong></span>
                         </summary>
@@ -190,7 +191,7 @@ function CalendarioSemanal({ planos, onEditar }) {
                             <ul>
                                 {semana.servicos.map(linha => (
                                     <li key={chaveDoItem(linha)}>
-                                        <span>{linha.nome}</span>
+                                        <span>{linha.nome}<small>{dataBR(linha.data)}</small></span>
                                         <div className="cfs-week-actions">
                                             <strong>{moeda(linha.valor)}</strong>
                                             <button type="button" className="cfs-btn"
@@ -310,6 +311,7 @@ function PrevisaoDaObra({ obraId }) {
     }));
     const total = servicos.reduce((soma, servico) => soma + servico.total_centavos, 0);
     const programado = planos.reduce((soma, plano) => soma + plano.total, 0);
+    const periodo = periodoCronograma(planos);
     const item = dialogo?.item;
     const abrirPrevisao = item => setDialogo({ tipo: 'previsao', item });
     const abrirGrupo = item => setDialogo({ tipo: 'grupo', item });
@@ -354,6 +356,10 @@ function PrevisaoDaObra({ obraId }) {
                     <button type="button" aria-pressed={aba === 'semanal'} onClick={() => setAba('semanal')}>Previsão semanal</button>
                 </div>
                 <div className="cfs-toolbar-actions">
+                    {periodo && <button type="button" className="cfs-btn" aria-haspopup="dialog"
+                        onClick={() => setDialogo({ tipo: 'pdf' })}>
+                        <i className="ti ti-file-type-pdf" aria-hidden="true" /> Compartilhar PDF
+                    </button>}
                     <button type="button" className="cfs-btn" aria-haspopup="dialog" onClick={() => abrirGrupo()}>
                         <i className="ti ti-layers-intersect" aria-hidden="true" /> Agrupar itens
                     </button>
@@ -366,7 +372,7 @@ function PrevisaoDaObra({ obraId }) {
                 </div>
             </div>
             {aba === 'semanal' ? (
-                planos.length ? <CalendarioSemanal planos={planos} onEditar={abrirPrevisao} />
+                periodo ? <CalendarioSemanal planos={planos} periodo={periodo} onEditar={abrirPrevisao} />
                     : <p className="cfs-empty">Escolha um serviço ou grupo para programar o primeiro desembolso.</p>
             ) : (
                 <section className="cfs-panel" aria-label="Serviços da obra">
@@ -380,6 +386,9 @@ function PrevisaoDaObra({ obraId }) {
                     <ListaServicos itens={itens} nomesDosServicos={nomesDosServicos}
                         onProgramar={abrirPrevisao} onEditarGrupo={abrirGrupo} />
                 </Modal>
+            )}
+            {dialogo?.tipo === 'pdf' && periodo && (
+                <CompartilharCronograma endpoint={`${rota(obraId)}/pdf`} obraId={obraId} periodo={periodo} onClose={fechar} />
             )}
             {dialogo?.tipo === 'grupo' && (
                 <GrupoServicos grupo={item} onClose={fechar} onSave={salvarGrupo} onRemove={desagrupar}
