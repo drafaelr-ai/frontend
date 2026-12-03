@@ -272,10 +272,16 @@
     .frota-bar-label { width: 120px; }
     .frota-card { padding: var(--space-4); }
     .frota-table-wrap .frota-table { min-width: 780px; }
-    .frota-documentos-wrap .frota-table { min-width: 0; font-size: var(--text-sm); }
+    .frota-documentos-wrap .frota-table { min-width: 0; table-layout: fixed; font-size: var(--text-sm); }
     .frota-documentos-wrap .frota-table th,
-    .frota-documentos-wrap .frota-table td { padding: 6px; }
+    .frota-documentos-wrap .frota-table td { padding: 6px; overflow-wrap: anywhere; }
+    .frota-documentos-wrap th:nth-child(2) { width: 25%; }
+    .frota-documentos-wrap th:nth-child(3) { width: 14%; }
+    .frota-documentos-wrap th:nth-child(4) { width: 25%; }
+    .frota-documentos-wrap .frota-table th:last-child { width: 40px; padding-inline: 0; }
+    .frota-documentos-wrap .frota-table td:last-child { padding-inline: 0; }
     .frota-documentos-wrap .frota-btn-sm { padding-inline: 4px; }
+    .frota-documentos-wrap td:nth-child(4) .ti { display: none; }
     .frota-efrotas-status { align-items: flex-start; }
     .frota-efrotas-status-actions { width: 100%; }
 }
