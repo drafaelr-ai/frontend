@@ -272,7 +272,10 @@
     .frota-bar-label { width: 120px; }
     .frota-card { padding: var(--space-4); }
     .frota-table-wrap .frota-table { min-width: 780px; }
-    .frota-documentos-wrap .frota-table { min-width: 380px; }
+    .frota-documentos-wrap .frota-table { min-width: 0; font-size: var(--text-sm); }
+    .frota-documentos-wrap .frota-table th,
+    .frota-documentos-wrap .frota-table td { padding: 6px; }
+    .frota-documentos-wrap .frota-btn-sm { padding-inline: 4px; }
     .frota-efrotas-status { align-items: flex-start; }
     .frota-efrotas-status-actions { width: 100%; }
 }
