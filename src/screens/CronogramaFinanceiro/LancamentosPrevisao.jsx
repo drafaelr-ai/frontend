@@ -7,7 +7,13 @@ import CalendarioSemanal from './CalendarioSemanal';
 import CompartilharCronograma from './CompartilharCronograma';
 import { DATA_LIMITE, dataBR, dataValida, dadosDoPlano, fimDaSemana, inicioDaSemana, periodoCronograma } from './datasCronograma';
 
-const tipos = { lancamento: 'Conta a pagar', boleto: 'Boleto', parcela: 'Parcela', pagamento_futuro: 'Pagamento previsto' };
+const tipos = {
+    lancamento: 'Conta a pagar',
+    pagamento_servico: 'Pagamento de serviço',
+    boleto: 'Boleto',
+    parcela: 'Parcela',
+    pagamento_futuro: 'Pagamento previsto',
+};
 const moeda = centavos => formatCurrency(centavos / 100);
 const termoDeBusca = valor => valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
