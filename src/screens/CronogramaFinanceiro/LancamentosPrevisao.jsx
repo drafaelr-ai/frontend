@@ -5,7 +5,7 @@ import { API_URL } from '../../config';
 import { formatCurrency } from '../../utils/format';
 import CalendarioSemanal from './CalendarioSemanal';
 import CompartilharCronograma from './CompartilharCronograma';
-import { DATA_LIMITE, dataBR, dataValida, dadosDoPlano, fimDaSemana, inicioDaSemana, periodoCronograma } from './datasCronograma';
+import { DATA_LIMITE, agruparDesembolsos, dataBR, dataValida, fimDaSemana, inicioDaSemana } from './datasCronograma';
 
 const tipos = {
     lancamento: 'Conta a pagar',
@@ -213,10 +213,11 @@ export default function LancamentosPrevisao({ obraId }) {
     const total = itens.reduce((soma, item) => soma + item.total_centavos, 0);
     const planos = itens.filter(item => item.incluido && item.data_prevista).map(item => ({
         id: item.id, nome: obraId ? item.nome : `${item.nome} · ${item.obra_nome}`, busca: item.nome,
-        ...dadosDoPlano(item.total_centavos, item.data_prevista, item.total_centavos),
+        data: item.data_prevista, valor_centavos: item.total_centavos,
     }));
-    const programado = planos.reduce((soma, plano) => soma + plano.total, 0);
-    const periodo = periodoCronograma(planos);
+    const programado = planos.reduce((soma, plano) => soma + plano.valor_centavos, 0);
+    const semanas = agruparDesembolsos(planos);
+    const temSemanas = semanas.length > 0;
 
     return (
         <>
@@ -227,7 +228,7 @@ export default function LancamentosPrevisao({ obraId }) {
             </dl>
             <div className="cfs-toolbar cfs-lancamentos-acoes">
                 <div className="cfs-toolbar-actions">
-                    {periodo && <button type="button" className="cfs-btn" onClick={() => setCompartilhar(true)}>
+                    {temSemanas && <button type="button" className="cfs-btn" onClick={() => setCompartilhar(true)}>
                         <i className="ti ti-file-type-pdf" aria-hidden="true" /> Compartilhar PDF
                     </button>}
                     <button type="button" className="cfs-btn cfs-btn--primary" disabled={!itens.length} aria-haspopup="dialog"
@@ -236,8 +237,8 @@ export default function LancamentosPrevisao({ obraId }) {
                     </button>
                 </div>
             </div>
-            {periodo
-                ? <CalendarioSemanal planos={planos} periodo={periodo} onEditar={plano => setSeletor(plano.busca)} />
+            {temSemanas
+                ? <CalendarioSemanal semanas={semanas} onEditar={plano => setSeletor(plano.busca)} />
                 : <p className="cfs-empty">{itens.length
                     ? 'Selecione os lançamentos para montar o planejamento semanal.'
                     : 'Nenhum lançamento em aberto para este filtro.'}</p>}
@@ -246,8 +247,8 @@ export default function LancamentosPrevisao({ obraId }) {
                     setResultado({ itens: atualizados });
                     setSeletor(null);
                 }} />}
-            {compartilhar && periodo && <CompartilharCronograma endpoint={`${base}/pdf${filtro}`}
-                obraId={obraId ?? 'todas-as-obras'} periodo={periodo} onClose={() => setCompartilhar(false)} />}
+            {compartilhar && temSemanas && <CompartilharCronograma endpoint={`${base}/pdf${filtro}`}
+                obraId={obraId ?? 'todas-as-obras'} semanas={semanas} onClose={() => setCompartilhar(false)} />}
         </>
     );
 }

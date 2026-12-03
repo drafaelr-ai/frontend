@@ -59,7 +59,8 @@ export default function GrupoServicos({ grupo, servicos, onClose, onSave, onRemo
             </>}
         >
             {confirmando ? (
-                <p>Os itens voltarão à lista de serviços. As previsões de cada item serão retomadas e a previsão do grupo será removida.</p>
+                <p>Os itens voltarão à lista de serviços com seus desembolsos individuais.
+                    Os desembolsos cadastrados para o grupo serão removidos.</p>
             ) : (
                 <form id="cfs-grupo-form" className="cfs-form" onSubmit={gravar}>
                     <label>

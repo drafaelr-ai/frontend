@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { fetchWithAuthTimeout } from '../../auth/fetchWithAuth';
 import Modal from '../../components/Modal/Modal';
-import { DATA_LIMITE, dataBR, dataValida, fimDaSemana, somarDias } from './datasCronograma';
+import { DATA_LIMITE, dataBR, dataValida } from './datasCronograma';
 
-export default function CompartilharCronograma({ endpoint, obraId, periodo, onClose }) {
+export default function CompartilharCronograma({ endpoint, obraId, semanas, onClose }) {
     const [modo, setModo] = useState('semanas');
     const [semanaInicial, setSemanaInicial] = useState('1');
     const [semanaFinal, setSemanaFinal] = useState('1');
-    const [dataInicial, setDataInicial] = useState(periodo.inicio);
-    const [dataFinal, setDataFinal] = useState(() => fimDaSemana(periodo.inicio));
+    const [dataInicial, setDataInicial] = useState(semanas[0].inicio);
+    const [dataFinal, setDataFinal] = useState(semanas[0].fim);
     const [gerando, setGerando] = useState(false);
     const [pdf, setPdf] = useState(null);
     const [erro, setErro] = useState('');
@@ -21,10 +21,10 @@ export default function CompartilharCronograma({ endpoint, obraId, periodo, onCl
     const primeira = Number(semanaInicial);
     const ultima = Number(semanaFinal);
     const semanasValidas = Number.isInteger(primeira) && Number.isInteger(ultima) &&
-        primeira >= 1 && ultima >= primeira && ultima <= periodo.quantidade;
-    const de = porSemanas && semanasValidas ? somarDias(periodo.inicio, (primeira - 1) * 7) : dataInicial;
+        primeira >= 1 && ultima >= primeira && ultima <= semanas.length;
+    const de = porSemanas && semanasValidas ? semanas[primeira - 1].inicio : dataInicial;
     const ate = porSemanas && semanasValidas
-        ? fimDaSemana(somarDias(periodo.inicio, (ultima - 1) * 7))
+        ? semanas[ultima - 1].fim
         : dataFinal;
     const periodoValido = porSemanas ? semanasValidas : dataValida(de) && dataValida(ate) && de <= ate;
 
@@ -99,7 +99,7 @@ export default function CompartilharCronograma({ endpoint, obraId, periodo, onCl
                     {porSemanas ? <>
                         <label>
                             Semana inicial
-                            <input type="number" min="1" max={periodo.quantidade} required value={semanaInicial} disabled={gerando}
+                            <input type="number" min="1" max={semanas.length} required value={semanaInicial} disabled={gerando}
                                 onChange={event => {
                                     alterar(setSemanaInicial, event.target.value);
                                     if (Number(event.target.value) > ultima) setSemanaFinal(event.target.value);
@@ -107,7 +107,7 @@ export default function CompartilharCronograma({ endpoint, obraId, periodo, onCl
                         </label>
                         <label>
                             Semana final
-                            <input type="number" min={primeira || 1} max={periodo.quantidade} required value={semanaFinal} disabled={gerando}
+                            <input type="number" min={primeira || 1} max={semanas.length} required value={semanaFinal} disabled={gerando}
                                 onChange={event => alterar(setSemanaFinal, event.target.value)} />
                         </label>
                     </> : <>

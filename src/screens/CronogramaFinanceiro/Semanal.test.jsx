@@ -10,26 +10,34 @@ jest.mock('../../utils/notify', () => ({ notify: { success: jest.fn() } }));
 
 afterEach(() => window.history.replaceState(null, '', '/'));
 
-it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão individual', async () => {
-    let pintura = { id: 1, nome: 'Pintura', total_centavos: 110000, saldo_centavos: 100000, pago_centavos: 10000, previsao: null };
-    const material = { id: 2, nome: 'Materiais', total_centavos: 25000, saldo_centavos: 25000, pago_centavos: 0, previsao: null };
-    let grupo;
+it('programa datas independentes, informa o saldo e remove apenas o desembolso escolhido', async () => {
+    let desembolsos = [];
+    let id = 0;
     const sucesso = dados => ({ ok: true, json: async () => dados });
+    const estado = () => {
+        const programado = desembolsos.reduce((total, item) => total + item.valor_centavos, 0);
+        return sucesso({
+            servicos: [{
+                id: 1, nome: 'Pintura', total_centavos: 110000, saldo_centavos: 100000, pago_centavos: 10000,
+                desembolsos, programado_centavos: programado, residual_centavos: 100000 - programado,
+            }],
+            grupos: [],
+        });
+    };
     fetchWithAuth.mockImplementation(async (url, options) => {
         if (url.includes('/obras?')) return sucesso([{ id: 9, nome: 'Galpão' }]);
         if (url.endsWith('/previsao-financeira/lancamentos')) return sucesso({ lancamentos: [] });
-        if (url.endsWith('/semanal')) return sucesso({ servicos: [pintura, material], grupos: [] });
-        if (url.endsWith('/servicos/1')) {
-            pintura = { ...pintura, previsao: JSON.parse(options.body) };
-            return sucesso(pintura);
+        if (url.endsWith('/semanal')) return estado();
+        if (url.endsWith('/desembolsos') && options.method === 'POST') {
+            const { tipo, item_id, data, valor_centavos } = JSON.parse(options.body);
+            expect([tipo, item_id]).toEqual(['servico', 1]);
+            desembolsos = [...desembolsos, { id: ++id, data, valor_centavos }];
+            return estado();
         }
-        if (url.endsWith('/grupos')) {
-            grupo = { ...JSON.parse(options.body), id: 1, total_centavos: 135000, saldo_centavos: 125000, pago_centavos: 10000, previsao: null };
-            return sucesso(grupo);
-        }
-        if (url.endsWith('/grupos/1/previsao')) {
-            grupo = { ...grupo, previsao: options.method === 'DELETE' ? null : JSON.parse(options.body) };
-            return sucesso(grupo);
+        if (options.method === 'DELETE') {
+            const removido = Number(url.split('/').at(-1));
+            desembolsos = desembolsos.filter(desembolso => desembolso.id !== removido);
+            return estado();
         }
         throw Error(url);
     });
@@ -40,42 +48,38 @@ it('monta e agrupa itens na previsão semanal, preservando a soma e a previsão 
     await screen.findByRole('option', { name: 'Galpão' });
     fireEvent.click(screen.getByRole('button', { name: 'Serviços das obras' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Obra' }), { target: { value: '9' } });
-    const abaSemanal = await screen.findByRole('button', { name: 'Previsão semanal' });
-    fireEvent.click(abaSemanal);
-    fireEvent.click(screen.getByRole('button', { name: 'Montar cronograma' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Programar Pintura' }));
-    expect(screen.getByText('Saldo a pagar').parentElement).toHaveTextContent('R$ 1.000,00');
-    fireEvent.change(screen.getByLabelText('Início da previsão'), { target: { value: '2026-12-02' } });
-    fireEvent.change(screen.getByLabelText('Valor semanal (R$)'), { target: { value: '300' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar previsão' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(pintura.previsao.semana_inicio).toBe('2026-12-02');
+    fireEvent.click(await screen.findByRole('button', { name: 'Previsão semanal' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Agrupar itens' }));
-    const modal = within(screen.getByRole('dialog'));
-    fireEvent.change(modal.getByLabelText('Nome do grupo'), { target: { value: 'Serviço X' } });
-    fireEvent.click(modal.getByRole('checkbox', { name: /Pintura/ }));
-    fireEvent.click(modal.getByRole('checkbox', { name: /Materiais/ }));
-    expect(modal.getByRole('status')).toHaveTextContent('R$ 1.250,00');
-    fireEvent.click(modal.getByRole('button', { name: 'Criar grupo' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByText('Total programado').parentElement).toHaveTextContent('R$ 1.000,00');
+    async function programar(dia, valor, saldo) {
+        fireEvent.click(screen.getByRole('button', { name: 'Programar desembolso' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Programar Pintura' }));
+        expect(screen.getByText('Saldo disponível para programar').parentElement).toHaveTextContent(saldo);
+        expect(screen.getByLabelText('Data do desembolso')).toHaveValue('');
+        fireEvent.change(screen.getByLabelText('Data do desembolso'), { target: { value: dia } });
+        fireEvent.change(screen.getByLabelText('Valor do desembolso (R$)'), { target: { value: valor } });
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar desembolso' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Programar desembolso' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Programar Serviço X' }));
-    fireEvent.change(screen.getByLabelText('Início da previsão'), { target: { value: '2026-12-03' } });
-    fireEvent.change(screen.getByLabelText('Valor semanal (R$)'), { target: { value: '500' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar previsão' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(abaSemanal).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Total programado').parentElement).toHaveTextContent('R$ 1.250,00');
-    const semana = screen.getByText('30/11/2026 a 06/12/2026');
-    fireEvent.click(semana);
-    expect(within(semana.closest('details')).getByText('Semana 1')).toBeInTheDocument();
-    expect(within(semana.closest('details')).getByText('03/12/2026')).toBeInTheDocument();
-    expect(screen.queryByText('Pintura')).not.toBeInTheDocument();
-    fireEvent.click(within(semana.closest('details')).getByRole('button', { name: 'Editar previsão de Serviço X' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remover previsão' }));
+    await programar('2026-12-02', '300', 'R$ 1.000,00');
+    expect(screen.getByText('Semana 1')).toBeInTheDocument();
+    expect(screen.queryByText('Semana 2')).not.toBeInTheDocument();
+    await programar('2026-12-09', '200', 'R$ 700,00');
+    await programar('2026-12-23', '100', 'R$ 500,00');
+    expect(screen.queryByText('14/12/2026 a 20/12/2026')).not.toBeInTheDocument();
+    expect(screen.queryByText('Semana 4')).not.toBeInTheDocument();
+    await programar('2026-12-30', '150', 'R$ 400,00');
+    expect(screen.getByText('Total programado').parentElement).toHaveTextContent('R$ 750,00');
+
+    const quartaSemana = screen.getByText('Semana 4').closest('details');
+    fireEvent.click(within(quartaSemana).getByText('Semana 4'));
+    fireEvent.click(within(quartaSemana).getByRole('button', { name: 'Editar desembolso de Pintura em 30/12/2026' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remover desembolso' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar remoção' }));
-    await waitFor(() => expect(screen.getByText('Total programado').parentElement).toHaveTextContent('R$ 1.000,00'));
+    await waitFor(() => expect(screen.queryByText('Semana 4')).not.toBeInTheDocument());
+    expect(screen.getByText('Semana 1')).toBeInTheDocument();
+    expect(screen.getByText('Semana 2')).toBeInTheDocument();
+    expect(screen.getByText('Semana 3')).toBeInTheDocument();
+    expect(screen.getByText('A programar').parentElement).toHaveTextContent('R$ 400,00');
+    expect(desembolsos.map(item => item.data)).toEqual(['2026-12-02', '2026-12-09', '2026-12-23']);
 });

@@ -1,5 +1,4 @@
 export const MS_DIA = 86400000;
-export const MS_SEMANA = 7 * MS_DIA;
 export const DATA_LIMITE = '9999-12-31';
 
 export const dataUTC = iso => new Date(`${iso}T00:00:00Z`);
@@ -14,23 +13,18 @@ export function dataValida(iso) {
         Number.isFinite(+data) && data.toISOString().slice(0, 10) === iso;
 }
 
-export function periodoCronograma(planos) {
-    if (!planos.length) return null;
-    const primeiro = planos.reduce((menor, plano) => menor < plano.inicio ? menor : plano.inicio, planos[0].inicio);
-    const ultimo = planos.reduce((maior, plano) => maior > plano.fim ? maior : plano.fim, planos[0].fim);
-    const inicio = inicioDaSemana(primeiro);
-    const fim = inicioDaSemana(ultimo);
-    return { inicio, quantidade: (+dataUTC(fim) - +dataUTC(inicio)) / MS_SEMANA + 1 };
-}
-
-export function dadosDoPlano(total, inicio, semanal) {
-    const semanas = Math.ceil(total / semanal);
-    return {
-        inicio,
-        fim: somarDias(inicio, (semanas - 1) * 7),
-        semanas,
-        ultima: total - (semanas - 1) * semanal,
-        total,
-        semanal,
-    };
+export function agruparDesembolsos(desembolsos) {
+    const porSemana = new Map();
+    const ordenados = [...desembolsos].sort((a, b) => a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome));
+    for (const linha of ordenados) {
+        const inicio = inicioDaSemana(linha.data);
+        if (!porSemana.has(inicio)) porSemana.set(inicio, []);
+        porSemana.get(inicio).push(linha);
+    }
+    let acumulado = 0;
+    return Array.from(porSemana, ([inicio, linhas], indice) => {
+        const total = linhas.reduce((soma, linha) => soma + linha.valor_centavos, 0);
+        acumulado += total;
+        return { numero: indice + 1, inicio, fim: fimDaSemana(inicio), total, acumulado, linhas };
+    });
 }

@@ -10,7 +10,7 @@ import CompartilharCronograma from './CompartilharCronograma';
 import GrupoServicos from './GrupoServicos';
 import CalendarioSemanal from './CalendarioSemanal';
 import LancamentosPrevisao from './LancamentosPrevisao';
-import { DATA_LIMITE, MS_SEMANA, dataBR, dataUTC, dataValida, dadosDoPlano, fimDaSemana, periodoCronograma } from './datasCronograma';
+import { DATA_LIMITE, agruparDesembolsos, dataBR, dataValida } from './datasCronograma';
 import './Semanal.css';
 
 const moeda = centavos => formatCurrency(centavos / 100);
@@ -34,33 +34,33 @@ async function lerResposta(res, mensagem) {
     return dados;
 }
 
-function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, onSaved }) {
-    const [inicio, setInicio] = useState(() => servico.previsao?.semana_inicio ||
-        new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date()));
-    const [valor, setValor] = useState(() => servico.previsao
-        ? emReais(Math.min(servico.saldo_centavos, servico.previsao.valor_semanal_centavos)) : '');
+function EditorDesembolso({ item, desembolso, limite, endpoint, onClose, onSaved }) {
+    const [data, setData] = useState(desembolso?.data ?? '');
+    const [valor, setValor] = useState(desembolso ? emReais(desembolso.valor_centavos) : '');
     const [salvando, setSalvando] = useState(false);
     const [confirmarRemocao, setConfirmarRemocao] = useState(false);
     const [erro, setErro] = useState('');
-    const semanal = lerCentavos(valor);
-    const inicioValido = dataValida(inicio);
-    const podePrever = inicioValido && semanal > 0 && semanal <= servico.saldo_centavos;
-    const cabemSemanas = podePrever &&
-        (+dataUTC(inicio) + (Math.ceil(servico.saldo_centavos / semanal) - 1) * MS_SEMANA <= +dataUTC(DATA_LIMITE));
-    const previa = cabemSemanas ? dadosDoPlano(servico.saldo_centavos, inicio, semanal) : null;
+    const centavos = lerCentavos(valor);
+    const disponivel = limite + (desembolso?.valor_centavos ?? 0);
+    const valorValido = centavos > 0 && centavos <= disponivel;
 
     async function salvar(method) {
         setSalvando(true);
         setErro('');
         try {
             const options = { method };
-            if (method === 'PUT') {
-                options.body = JSON.stringify({ semana_inicio: inicio, valor_semanal_centavos: semanal });
+            if (method !== 'DELETE') {
+                options.body = JSON.stringify({
+                    tipo: item.servico_ids ? 'grupo' : 'servico',
+                    item_id: item.id,
+                    data,
+                    valor_centavos: centavos,
+                });
             }
-            const res = await fetchWithAuth(endpoint, options);
-            const atualizado = await lerResposta(res, 'Não foi possível atualizar a previsão.');
-            onSaved(atualizado);
-            notify.success(method === 'DELETE' ? 'Previsão removida.' : 'Previsão salva.');
+            const url = desembolso ? `${endpoint}/${desembolso.id}` : endpoint;
+            const res = await fetchWithAuth(url, options);
+            onSaved(await lerResposta(res, 'Não foi possível atualizar o desembolso.'));
+            notify.success(method === 'DELETE' ? 'Desembolso removido.' : 'Desembolso salvo.');
         } catch (error) {
             setErro(error.message);
         } finally {
@@ -70,63 +70,52 @@ function EditorPrevisao({ servico, endpoint, temPrevisoesIndividuais, onClose, o
 
     function enviar(event) {
         event.preventDefault();
-        if (!inicioValido) return setErro('Informe uma data válida para o início.');
-        if (!podePrever) return setErro('Informe um valor semanal positivo até o saldo a pagar.');
-        if (!previa) return setErro('A previsão ultrapassa o limite de datas. Aumente o valor semanal.');
-        return salvar('PUT');
+        if (!dataValida(data)) return setErro('Informe a data do desembolso.');
+        if (!valorValido) return setErro('Informe um valor positivo até o saldo disponível.');
+        return salvar(desembolso ? 'PUT' : 'POST');
     }
 
     return (
-        <Modal isOpen id="previsao-semanal" width="small" title="Programar desembolso"
-            subtitle={servico.nome} onClose={salvando ? () => {} : onClose}
+        <Modal isOpen id="previsao-semanal" width="small" title={desembolso ? 'Editar desembolso' : 'Programar desembolso'}
+            subtitle={item.nome} onClose={salvando ? () => {} : onClose}
             footer={confirmarRemocao ? <>
-                <button type="button" className="cfs-btn" disabled={salvando} onClick={() => {
-                    setConfirmarRemocao(false);
-                    setErro('');
-                }}>Cancelar</button>
+                <button type="button" className="cfs-btn" disabled={salvando}
+                    onClick={() => { setConfirmarRemocao(false); setErro(''); }}>Cancelar</button>
                 <button type="button" className="cfs-btn cfs-btn--danger" disabled={salvando} onClick={() => salvar('DELETE')}>
                     {salvando ? 'Removendo…' : 'Confirmar remoção'}
                 </button>
             </> : <>
-                {servico.previsao && (
+                {desembolso && (
                     <button type="button" className="cfs-btn cfs-btn--danger" disabled={salvando}
                         onClick={() => { setConfirmarRemocao(true); setErro(''); }}>
-                        Remover previsão
+                        Remover desembolso
                     </button>
                 )}
                 <button type="submit" className="cfs-btn cfs-btn--primary" form="cfs-form" disabled={salvando}>
-                    {salvando ? 'Salvando…' : 'Salvar previsão'}
+                    {salvando ? 'Salvando…' : 'Salvar desembolso'}
                 </button>
             </>}
         >
-            {confirmarRemocao ? (
-                <p>{temPrevisoesIndividuais
-                    ? 'Remover a previsão do grupo e retomar as previsões individuais salvas?'
-                    : 'Remover esta previsão semanal?'}</p>
-            ) : (
-            <form id="cfs-form" className="cfs-form" onSubmit={enviar}>
-                <div className="cfs-form-total">
-                    <span>Saldo a pagar</span><strong>{moeda(servico.saldo_centavos)}</strong>
-                </div>
-                {temPrevisoesIndividuais && <small>A previsão do grupo terá prioridade sobre as previsões individuais dos itens.</small>}
-                <label>
-                    Início da previsão
-                    <input type="date" min="0001-01-01" max={DATA_LIMITE} required
-                        value={inicio} disabled={salvando} onChange={e => setInicio(e.target.value)} />
-                </label>
-                <label>
-                    Valor semanal (R$)
-                    <input type="text" inputMode="decimal" required maxLength={24} placeholder="0,00"
-                        value={valor} disabled={salvando} onChange={e => setValor(e.target.value)} />
-                </label>
-                {previa && (
-                    <div className="cfs-preview" role="status">
-                        <strong>{previa.semanas} {previa.semanas === 1 ? 'semana' : 'semanas'} de desembolso</strong>
-                        <span>Primeiro desembolso em {dataBR(previa.inicio)}</span>
-                        <span>Último desembolso em {dataBR(previa.fim)} de <strong>{moeda(previa.ultima)}</strong></span>
+            {confirmarRemocao ? <p>Remover o desembolso de {dataBR(desembolso.data)}?</p> : (
+                <form id="cfs-form" className="cfs-form" onSubmit={enviar}>
+                    <div className="cfs-form-total">
+                        <span>{desembolso ? 'Limite para este desembolso' : 'Saldo disponível para programar'}</span>
+                        <strong>{moeda(disponivel)}</strong>
                     </div>
-                )}
-            </form>
+                    <label>
+                        Data do desembolso
+                        <input type="date" min="0001-01-01" max={DATA_LIMITE} required
+                            value={data} disabled={salvando} onChange={event => setData(event.target.value)} />
+                    </label>
+                    <label>
+                        Valor do desembolso (R$)
+                        <input type="text" inputMode="decimal" required maxLength={24} placeholder="0,00"
+                            value={valor} disabled={salvando} onChange={event => setValor(event.target.value)} />
+                    </label>
+                    {valorValido && <p className="cfs-preview" role="status">
+                        Saldo após este desembolso <strong>{moeda(disponivel - centavos)}</strong>
+                    </p>}
+                </form>
             )}
             {erro && <p className="cfs-error" role="alert">{erro}</p>}
         </Modal>
@@ -150,21 +139,35 @@ function ListaServicos({ itens, nomesDosServicos, onProgramar, onEditarGrupo }) 
                             <div className="cfs-service">
                                 <div>
                                     <strong>{item.nome}</strong>
-                                    <small>{item.previsao && item.saldo_centavos > 0 ? `Início em ${dataBR(item.previsao.semana_inicio)}`
-                                        : item.saldo_centavos > 0 ? 'A programar' : item.total_centavos ? 'Sem saldo a pagar' : 'Sem valor cadastrado'}</small>
+                                    {item.pago_centavos > 0 && <small>{moeda(item.pago_centavos)} já pagos</small>}
                                 </div>
-                                <div><small>Saldo a pagar</small><strong>{moeda(item.saldo_centavos)}</strong>
-                                    {item.pago_centavos > 0 && <small>{moeda(item.pago_centavos)} já pagos</small>}</div>
-                                <div><small>Valor semanal</small>
-                                    <strong>{item.previsao && item.saldo_centavos > 0
-                                        ? moeda(Math.min(item.saldo_centavos, item.previsao.valor_semanal_centavos)) : '—'}</strong>
+                                <div><small>Saldo a programar</small><strong>{moeda(item.residual_centavos)}</strong></div>
+                                <div><small>Programado</small>
+                                    <strong>{moeda(item.programado_centavos + (item.programado_nos_servicos_centavos ?? 0))}</strong>
                                 </div>
                                 <button type="button" className="cfs-btn" aria-haspopup="dialog"
-                                    aria-label={`${item.previsao ? 'Editar' : 'Programar'} ${item.nome}`}
-                                    disabled={!item.previsao && item.saldo_centavos <= 0} onClick={() => onProgramar(item)}>
-                                    {item.previsao ? 'Editar' : 'Programar'}
+                                    aria-label={`Programar ${item.nome}`}
+                                    disabled={item.residual_centavos <= 0} onClick={() => onProgramar(item)}>
+                                    Programar
                                 </button>
                             </div>
+                            {item.desembolsos.length > 0 && (
+                                <div className="cfs-group-actions">
+                                    <details className="cfs-desembolsos-do-item">
+                                        <summary>Desembolsos de {item.nome}</summary>
+                                        <ul>
+                                            {item.desembolsos.map(desembolso => (
+                                                <li key={desembolso.id}>
+                                                    <span>{dataBR(desembolso.data)} · {moeda(desembolso.valor_centavos)}</span>
+                                                    <button type="button" className="cfs-btn" aria-haspopup="dialog"
+                                                        aria-label={`Editar desembolso de ${item.nome} em ${dataBR(desembolso.data)}`}
+                                                        onClick={() => onProgramar(item, desembolso)}>Editar</button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </details>
+                                </div>
+                            )}
                             {item.servico_ids && (
                                 <div className="cfs-group-actions">
                                     <details>
@@ -218,23 +221,23 @@ function PrevisaoDaObra({ obraId }) {
     if (!servicos.length) return <p className="cfs-empty">Esta obra ainda não tem serviços cadastrados.</p>;
 
     const idsAgrupados = new Set(grupos.flatMap(grupo => grupo.servico_ids));
-    const idsComPrevisaoDeGrupo = new Set(grupos.filter(grupo => grupo.previsao).flatMap(grupo => grupo.servico_ids));
     const itens = [...grupos, ...servicos.filter(servico => !idsAgrupados.has(servico.id))];
-    const nomesDosServicos = new Map(servicos.map(s => [s.id, s.nome]));
-    const itensComPrevisao = [...grupos, ...servicos.filter(s => !idsComPrevisaoDeGrupo.has(s.id))];
-    const planos = itensComPrevisao.filter(item => item.previsao && item.saldo_centavos > 0).map(item => ({
-        ...item,
-        ...dadosDoPlano(item.saldo_centavos, item.previsao.semana_inicio, item.previsao.valor_semanal_centavos),
-    }));
+    const nomesDosServicos = new Map(servicos.map(servico => [servico.id, servico.nome]));
+    const linhas = [...servicos, ...grupos].flatMap(item => item.desembolsos
+        .filter(desembolso => desembolso.valor_centavos > 0)
+        .map(desembolso => ({ ...desembolso, nome: item.nome, item })));
     const total = servicos.reduce((soma, servico) => soma + servico.saldo_centavos, 0);
-    const programado = planos.reduce((soma, plano) => soma + plano.total, 0);
-    const periodo = periodoCronograma(planos);
+    const programado = linhas.reduce((soma, desembolso) => soma + desembolso.valor_centavos, 0);
+    const semanas = agruparDesembolsos(linhas);
+    const temSemanas = semanas.length > 0;
     const item = dialogo?.item;
-    const abrirPrevisao = item => setDialogo({ tipo: 'previsao', item });
+    const grupoDoItem = item && !item.servico_ids && grupos.find(grupo => grupo.servico_ids.includes(item.id));
+    const limite = grupoDoItem ? Math.min(item.residual_centavos, grupoDoItem.residual_centavos) : item?.residual_centavos;
+    const abrirPrevisao = (item, desembolso) => setDialogo({ tipo: 'previsao', item, desembolso });
     const abrirGrupo = item => setDialogo({ tipo: 'grupo', item });
     const fechar = () => setDialogo(null);
 
-    function atualizar(atualizado) {
+    function atualizarGrupo(atualizado) {
         const lista = atualizado.servico_ids ? 'grupos' : 'servicos';
         setResultado(atual => ({
             ...atual,
@@ -248,7 +251,7 @@ function PrevisaoDaObra({ obraId }) {
     async function salvarGrupo(dados) {
         const url = `${rota(obraId)}/grupos${item ? `/${item.id}` : ''}`;
         const res = await fetchWithAuth(url, { method: item ? 'PUT' : 'POST', body: JSON.stringify(dados) });
-        atualizar(await lerResposta(res, 'Não foi possível salvar o grupo.'));
+        atualizarGrupo(await lerResposta(res, 'Não foi possível salvar o grupo.'));
         notify.success(item ? 'Grupo atualizado.' : 'Grupo criado.');
     }
 
@@ -273,7 +276,7 @@ function PrevisaoDaObra({ obraId }) {
                     <button type="button" aria-pressed={aba === 'semanal'} onClick={() => setAba('semanal')}>Previsão semanal</button>
                 </div>
                 <div className="cfs-toolbar-actions">
-                    {periodo && <button type="button" className="cfs-btn" aria-haspopup="dialog"
+                    {temSemanas && <button type="button" className="cfs-btn" aria-haspopup="dialog"
                         onClick={() => setDialogo({ tipo: 'pdf' })}>
                         <i className="ti ti-file-type-pdf" aria-hidden="true" /> Compartilhar PDF
                     </button>}
@@ -283,13 +286,14 @@ function PrevisaoDaObra({ obraId }) {
                     {aba === 'semanal' && (
                         <button type="button" className="cfs-btn cfs-btn--primary" aria-haspopup="dialog"
                             onClick={() => setDialogo({ tipo: 'seletor' })}>
-                            <i className="ti ti-plus" aria-hidden="true" /> {planos.length ? 'Programar desembolso' : 'Montar cronograma'}
+                            <i className="ti ti-plus" aria-hidden="true" /> Programar desembolso
                         </button>
                     )}
                 </div>
             </div>
             {aba === 'semanal' ? (
-                periodo ? <CalendarioSemanal planos={planos} periodo={periodo} onEditar={abrirPrevisao} />
+                temSemanas ? <CalendarioSemanal semanas={semanas}
+                    onEditar={linha => abrirPrevisao(linha.item, linha)} />
                     : <p className="cfs-empty">Escolha um serviço ou grupo para programar o primeiro desembolso.</p>
             ) : (
                 <section className="cfs-panel" aria-label="Serviços da obra">
@@ -304,17 +308,20 @@ function PrevisaoDaObra({ obraId }) {
                         onProgramar={abrirPrevisao} onEditarGrupo={abrirGrupo} />
                 </Modal>
             )}
-            {dialogo?.tipo === 'pdf' && periodo && (
-                <CompartilharCronograma endpoint={`${rota(obraId)}/pdf`} obraId={obraId} periodo={periodo} onClose={fechar} />
+            {dialogo?.tipo === 'pdf' && temSemanas && (
+                <CompartilharCronograma endpoint={`${rota(obraId)}/pdf`} obraId={obraId} semanas={semanas} onClose={fechar} />
             )}
             {dialogo?.tipo === 'grupo' && (
                 <GrupoServicos grupo={item} onClose={fechar} onSave={salvarGrupo} onRemove={desagrupar}
                     servicos={servicos.filter(servico => !idsAgrupados.has(servico.id) || item?.servico_ids.includes(servico.id))} />
             )}
             {dialogo?.tipo === 'previsao' && (
-                <EditorPrevisao servico={item} onClose={fechar} onSaved={atualizar}
-                    endpoint={`${rota(obraId)}${item.servico_ids ? `/grupos/${item.id}/previsao` : `/servicos/${item.id}`}`}
-                    temPrevisoesIndividuais={item.servico_ids?.some(id => servicos.some(s => s.id === id && s.previsao))} />
+                <EditorDesembolso item={item} desembolso={dialogo.desembolso} limite={limite}
+                    endpoint={`${rota(obraId)}/desembolsos`} onClose={fechar} onSaved={dados => {
+                        setResultado(dados);
+                        setAba('semanal');
+                        fechar();
+                    }} />
             )}
         </>
     );
