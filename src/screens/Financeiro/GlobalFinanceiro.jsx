@@ -268,6 +268,7 @@ export default function GlobalFinanceiro() {
                                             {!due && <small className="fin-work-due__note">{dueNote}</small>}
                                         </div>
                                         <div className="fin-work-links" aria-label={`Atalhos financeiros de ${row.nome}`}>
+                                            <button type="button" onClick={() => openWork(row.id, 'extrato')}><i className="ti ti-list-details" aria-hidden="true" /> Extrato</button>
                                             <button onClick={() => openWork(row.id, 'financeiro')}><i className="ti ti-calendar-dollar" /> Cronograma</button>
                                             <button onClick={() => openWork(row.id, 'boletos')}><i className="ti ti-file-invoice" /> Boletos</button>
                                             <button onClick={() => openWork(row.id, 'caixa')}><i className="ti ti-cash" /> Caixa</button>

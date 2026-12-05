@@ -508,6 +508,7 @@ const WindowsNavBar = ({
                     id: 'financeiro-menu', label: 'Financeiro', items: [
                         { id: 'module-home', label: 'Home do Financeiro', icon: 'ti-home' },
                         { id: 'home', label: 'Visão Geral da Obra', icon: 'ti-layout-dashboard' },
+                        { id: 'extrato', label: 'Extrato', icon: 'ti-list-details' },
                         { id: 'financeiro', label: 'Cronograma Financeiro', icon: 'ti-calendar-dollar' },
                         { id: 'boletos', label: 'Gestão de Boletos', icon: 'ti-file-invoice' },
                         { id: 'caixa', label: 'Caixa da Obra', icon: 'ti-cash' },
@@ -540,6 +541,7 @@ const WindowsNavBar = ({
         financeiro: [
             { id: 'module-home', icon: 'ti-home', label: 'Home' },
             { id: 'home', icon: 'ti-layout-dashboard', label: 'Visão geral' },
+            { id: 'extrato', icon: 'ti-list-details', label: 'Extrato' },
             { id: 'financeiro', icon: 'ti-calendar-dollar', label: 'Cronograma' },
             { id: 'boletos', icon: 'ti-file-invoice', label: 'Boletos' },
             { id: 'relatorios', icon: 'ti-chart-bar', label: 'Relatórios' },

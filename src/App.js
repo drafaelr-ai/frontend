@@ -30,7 +30,7 @@ const CronogramaFinanceiroSemanal = lazy(() => import('./screens/CronogramaFinan
 const MODULOS_BASE = ['obras', 'admin', 'rh', 'frota', 'solicitacoes', 'almoxarifado'];
 const MODULOS_DERIVADOS_DE_OBRAS = ['financeiro', 'previsao-financeira', 'planejamento'];
 const TODOS_MODULOS = ['obras', ...MODULOS_DERIVADOS_DE_OBRAS, 'admin', 'rh', 'frota', 'solicitacoes', 'almoxarifado'];
-const PAGINAS_FINANCEIRAS = new Set(['financeiro', 'pagamento', 'boletos', 'relatorios', 'caixa']);
+const PAGINAS_FINANCEIRAS = new Set(['financeiro', 'extrato', 'pagamento', 'boletos', 'relatorios', 'caixa']);
 const APP_HISTORY_KEY = 'obralyAppScreen';
 
 // Módulos que o usuário pode ver: master → todos; lista null/ausente → todos.
@@ -48,7 +48,8 @@ function resolveModuleFromUrl(savedModule, allowedModules) {
     const params = new URLSearchParams(window.location.search);
     const page = params.get('page');
     if (page === 'cronograma-financeiro' && allowedModules.includes('previsao-financeira')) return 'previsao-financeira';
-    const rotaDeObras = page === 'orcamento-eng' && params.has('obra');
+    const rotaDeObras = params.has('obra') &&
+        (page === 'orcamento-eng' || (page === 'extrato' && params.get('modulo') === 'obras'));
     if (rotaDeObras && allowedModules.includes('obras')) return 'obras';
     if (!params.get('obra')) return savedModule;
     if (page === 'planejamento' && allowedModules.includes('planejamento')) return 'planejamento';

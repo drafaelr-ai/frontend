@@ -1,0 +1,100 @@
+.extrato-atalho {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--brand-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.extrato-atalho:hover { background: var(--brand-tint); }
+.db-obra-tile > .extrato-atalho { align-self: flex-start; margin-top: 8px; }
+.home-page-container > .extrato-atalho { margin: 0 0 12px 8px; }
+
+.extrato-obra { max-width: 1200px; margin: 0 auto; }
+.extrato-cabecalho h1 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.9rem); }
+.extrato-cabecalho p { margin: 4px 0 0; color: var(--text-secondary); }
+.extrato-filtros { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.extrato-filtros label {
+    display: grid;
+    flex: 1 1 140px;
+    gap: 5px;
+    max-width: 340px;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.extrato-filtros input, .extrato-filtros select {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 10px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    color: var(--text-primary);
+    font: inherit;
+}
+
+.extrato-resumo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.extrato-resumo > div {
+    padding: 12px 15px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-card);
+}
+.extrato-resumo dt { color: var(--text-muted); font-size: var(--text-sm); }
+.extrato-resumo dd { margin: 4px 0 0; font-weight: 700; font-size: clamp(1rem, 2.5vw, 1.4rem); overflow-wrap: anywhere; }
+.extrato-aviso { padding: 18px; color: var(--text-muted); text-align: center; }
+.extrato-tabela-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-card);
+}
+
+.extrato-tabela { width: 100%; min-width: 585px; border-collapse: collapse; text-align: left; }
+.extrato-tabela th, .extrato-tabela td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
+.extrato-tabela th { background: var(--surface-subtle); color: var(--text-secondary); font-size: var(--text-sm); }
+.extrato-tabela tr:last-child td { border-bottom: 0; }
+.extrato-tabela td:first-child { min-width: 140px; overflow-wrap: anywhere; }
+.extrato-tabela td small { display: block; color: var(--text-muted); margin-top: 3px; }
+.extrato-valor { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.extrato-status {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 3px 8px;
+    background: var(--status-success-bg);
+    color: var(--status-success-text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.extrato-status--aberto { background: var(--status-warning-bg); color: var(--status-warning-text); }
+.extrato-tabela td .extrato-rotulo-mobile { display: none; }
+
+@media (max-width: 640px) {
+    .extrato-tabela { display: block; min-width: 0; }
+    .extrato-tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .extrato-tabela tbody { display: block; }
+    .extrato-tabela tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
+        padding: 12px;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+    .extrato-tabela tbody tr:last-child { border-bottom: 0; }
+    .extrato-tabela td { padding: 0; border-bottom: 0; }
+    .extrato-tabela td:first-child { grid-column: 1 / -1; min-width: 0; }
+    .extrato-tabela td:nth-child(3) { text-align: right; }
+    .extrato-tabela td .extrato-rotulo-mobile { display: block; }
+    .extrato-tabela .extrato-valor { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+}

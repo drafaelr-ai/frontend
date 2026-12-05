@@ -610,7 +610,7 @@ export default function Dashboard() {
                                             role="button"
                                             tabIndex={0}
                                             aria-label={`Abrir obra ${obra.nome}`}
-                                            onKeyDown={(e) => { if (e.key === 'Enter') navigateToObra(id); }}
+                                            onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === 'Enter') navigateToObra(id); }}
                                         >
                                             <div className="db-obra-tile-header">
                                                 <span className="db-obra-tile-name">
@@ -690,6 +690,10 @@ export default function Dashboard() {
                                                     </span>
                                                 </div>
                                             </div>
+                                            <a className="extrato-atalho" href={`?obra=${id}&page=extrato&modulo=obras`}
+                                                aria-label={`Extrato de ${obra.nome}`} onClick={event => event.stopPropagation()}>
+                                                <i className="ti ti-list-details" aria-hidden="true" /> Extrato
+                                            </a>
                                         </div>
                                     );
                                 })}

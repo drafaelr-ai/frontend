@@ -23,13 +23,14 @@ import ModalRelatorioCronograma from '../../components/modals/ModalRelatorioCron
 import RelatoriosModal from '../../components/modals/RelatoriosModal';
 import WindowsNavBar, { WindowsNavStyles } from '../../layout/WindowsNavBar';
 import HistoricoPagamentosCard from '../HistoricoPagamentosCard';
+import ExtratoObra from '../Financeiro/ExtratoObra';
 import CronogramaFinanceiro from '../CronogramaFinanceiro';
 import GestaoBoletos from '../../components/GestaoBoletos';
 import Planejamento from '../Planejamento';
 
 const PAGES_BY_MODULE = {
-    obras: new Set(['home', 'orcamento-eng', 'cronograma-obra', 'cronograma-new', 'diario', 'agenda', 'orcamentos', 'usuarios']),
-    financeiro: new Set(['home', 'financeiro', 'pagamento', 'boletos', 'relatorios', 'caixa']),
+    obras: new Set(['home', 'extrato', 'orcamento-eng', 'cronograma-obra', 'cronograma-new', 'diario', 'agenda', 'orcamentos', 'usuarios']),
+    financeiro: new Set(['home', 'financeiro', 'extrato', 'pagamento', 'boletos', 'relatorios', 'caixa']),
     planejamento: new Set(['planejamento']),
 };
 
@@ -1009,6 +1010,11 @@ const totalOrcamentosPendentes = useMemo(() => {
                                 <i className={`ti ${moduleMode === 'financeiro' ? 'ti-home' : 'ti-arrow-left'}`} aria-hidden="true" />
                                 {moduleMode === 'financeiro' ? ' Home do Financeiro' : ' Voltar às Obras'}
                             </button>
+                            {moduleMode === 'obras' && (
+                                <a className="extrato-atalho" href={`?obra=${obraSelecionada.id}&page=extrato&modulo=obras`}>
+                                    <i className="ti ti-list-details" aria-hidden="true" /> Extrato
+                                </a>
+                            )}
 
                             {/* Header com Título + Cards de Resumo */}
                             <div style={{
@@ -1196,6 +1202,10 @@ const totalOrcamentosPendentes = useMemo(() => {
                             embedded={true}
                             simplified={false}
                         />
+                    )}
+
+                    {currentPage === 'extrato' && (
+                        <ExtratoObra key={obraSelecionada.id} obra={obraSelecionada} historico={historicoUnificado} />
                     )}
 
                     {/* === PÁGINA: INSERIR PAGAMENTO === */}
