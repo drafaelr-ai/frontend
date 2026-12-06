@@ -10,6 +10,11 @@ jest.mock('../../utils/notify', () => ({ notify: { success: jest.fn() } }));
 
 afterEach(() => window.history.replaceState(null, '', '/'));
 
+const resumo = rotulo => screen.getByText(
+    (_, elemento) => Boolean(within(elemento).queryByText(rotulo, { selector: 'dt' })),
+    { selector: 'dl > div' },
+);
+
 it('programa datas independentes, informa o saldo e remove apenas o desembolso escolhido', async () => {
     let desembolsos = [];
     let id = 0;
@@ -29,8 +34,7 @@ it('programa datas independentes, informa o saldo e remove apenas o desembolso e
         if (url.endsWith('/previsao-financeira/lancamentos')) return sucesso({ lancamentos: [] });
         if (url.endsWith('/semanal')) return estado();
         if (url.endsWith('/desembolsos') && options.method === 'POST') {
-            const { tipo, item_id, data, valor_centavos } = JSON.parse(options.body);
-            expect([tipo, item_id]).toEqual(['servico', 1]);
+            const { data, valor_centavos } = JSON.parse(options.body);
             desembolsos = [...desembolsos, { id: ++id, data, valor_centavos }];
             return estado();
         }
@@ -53,7 +57,11 @@ it('programa datas independentes, informa o saldo e remove apenas o desembolso e
     async function programar(dia, valor, saldo) {
         fireEvent.click(screen.getByRole('button', { name: 'Programar desembolso' }));
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Programar Pintura' }));
-        expect(screen.getByText('Saldo disponível para programar').parentElement).toHaveTextContent(saldo);
+        const editor = within(screen.getByRole('dialog', { name: 'Programar desembolso' }));
+        expect(editor.getByText(
+            (_, elemento) => Boolean(within(elemento).queryByText('Saldo disponível para programar')),
+            { selector: 'form > div' },
+        )).toHaveTextContent(saldo);
         expect(screen.getByLabelText('Data do desembolso')).toHaveValue('');
         fireEvent.change(screen.getByLabelText('Data do desembolso'), { target: { value: dia } });
         fireEvent.change(screen.getByLabelText('Valor do desembolso (R$)'), { target: { value: valor } });
@@ -69,9 +77,20 @@ it('programa datas independentes, informa o saldo e remove apenas o desembolso e
     expect(screen.queryByText('14/12/2026 a 20/12/2026')).not.toBeInTheDocument();
     expect(screen.queryByText('Semana 4')).not.toBeInTheDocument();
     await programar('2026-12-30', '150', 'R$ 400,00');
-    expect(screen.getByText('Total programado').parentElement).toHaveTextContent('R$ 750,00');
+    expect(resumo('Total programado')).toHaveTextContent('R$ 750,00');
+    const programacoes = fetchWithAuth.mock.calls
+        .filter(([url, options]) => url.endsWith('/desembolsos') && options?.method === 'POST')
+        .map(([, options]) => JSON.parse(options.body));
+    expect(programacoes).toEqual([
+        { tipo: 'servico', item_id: 1, data: '2026-12-02', valor_centavos: 30000 },
+        { tipo: 'servico', item_id: 1, data: '2026-12-09', valor_centavos: 20000 },
+        { tipo: 'servico', item_id: 1, data: '2026-12-23', valor_centavos: 10000 },
+        { tipo: 'servico', item_id: 1, data: '2026-12-30', valor_centavos: 15000 },
+    ]);
 
-    const quartaSemana = screen.getByText('Semana 4').closest('details');
+    const quartaSemana = screen.getAllByRole('group')
+        .find(grupo => within(grupo).queryByText('Semana 4'));
+    expect(quartaSemana).toBeInTheDocument();
     fireEvent.click(within(quartaSemana).getByText('Semana 4'));
     fireEvent.click(within(quartaSemana).getByRole('button', { name: 'Editar desembolso de Pintura em 30/12/2026' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remover desembolso' }));
@@ -80,6 +99,6 @@ it('programa datas independentes, informa o saldo e remove apenas o desembolso e
     expect(screen.getByText('Semana 1')).toBeInTheDocument();
     expect(screen.getByText('Semana 2')).toBeInTheDocument();
     expect(screen.getByText('Semana 3')).toBeInTheDocument();
-    expect(screen.getByText('A programar').parentElement).toHaveTextContent('R$ 400,00');
+    expect(resumo('A programar')).toHaveTextContent('R$ 400,00');
     expect(desembolsos.map(item => item.data)).toEqual(['2026-12-02', '2026-12-09', '2026-12-23']);
 });

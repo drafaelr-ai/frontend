@@ -5,6 +5,11 @@ import ExtratoObra from './ExtratoObra';
 
 jest.mock('../../auth/fetchWithAuth', () => ({ fetchWithAuth: jest.fn() }));
 
+const resumo = rotulo => screen.getByText(
+    (_, elemento) => Boolean(within(elemento).queryByText(rotulo, { selector: 'dt' })),
+    { selector: 'dl > div' },
+);
+
 const obra = { id: 17, nome: 'Reforma do Galpão' };
 const historico = [
     { id: 'lanc-1', tipo_registro: 'lancamento', lancamento_id: 1, descricao: 'Pintura',
@@ -27,13 +32,14 @@ it('mostra pagos, parciais e pendentes juntos sem repetir o mesmo pagamento', as
     const tabela = await screen.findByRole('table', { name: 'Lançamentos da obra' });
     expect(fetchWithAuth.mock.calls[0][0]).toMatch(/lancamentos\?obra_id=17$/);
     expect(within(tabela).getAllByRole('row')).toHaveLength(4);
-    expect(within(tabela).getByText('Pintura').closest('tr')).toHaveTextContent('Pago');
-    const parcial = within(tabela).getByText('Instalação elétrica').closest('tr');
-    expect(parcial).toHaveTextContent('Parcial');
+    const pintura = within(tabela).getByRole('row', { name: /Pintura/ });
+    expect(within(pintura).getByRole('cell', { name: 'Pago' })).toBeInTheDocument();
+    const parcial = within(tabela).getByRole('row', { name: /Instalação elétrica/ });
+    expect(within(parcial).getByRole('cell', { name: 'Parcial' })).toBeInTheDocument();
     expect(parcial).toHaveTextContent('R$ 125,00');
     expect(parcial).toHaveTextContent('R$ 375,00');
-    expect(screen.getByText('Total pago').parentElement).toHaveTextContent('R$ 425,00');
-    expect(screen.getByText('Saldo em aberto').parentElement).toHaveTextContent('R$ 530,00');
+    expect(resumo('Total pago')).toHaveTextContent('R$ 425,00');
+    expect(resumo('Saldo em aberto')).toHaveTextContent('R$ 530,00');
 
     fireEvent.change(screen.getByLabelText('Situação'), { target: { value: 'abertos' } });
     expect(within(tabela).queryByText('Pintura')).not.toBeInTheDocument();
