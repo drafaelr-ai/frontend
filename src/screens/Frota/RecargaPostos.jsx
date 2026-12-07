@@ -176,7 +176,7 @@ export default function RecargaPostos() {
                             <thead>
                                 <tr>
                                     <th>Posto</th>
-                                    <th className="frota-right">Recarregado</th>
+                                    <th className="frota-right">Recargas e ajustes</th>
                                     <th className="frota-right">Consumido</th>
                                     <th className="frota-right">Saldo atual</th>
                                     <th>Última recarga</th><th></th>

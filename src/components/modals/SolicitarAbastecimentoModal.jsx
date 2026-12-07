@@ -6,7 +6,7 @@ import { notify } from '../../utils/notify';
 import { brl, placaBR } from '../../screens/Frota/frotaFormat';
 
 const vazio = {
-    veiculo_id: '', condutor_id: '',
+    veiculo_id: '', condutor_id: '', posto_id: '',
     limite_valor: '', validade_horas: '48', observacao: '',
 };
 
@@ -15,6 +15,9 @@ const vazio = {
 export default function SolicitarAbastecimentoModal({ isOpen, veiculos, veiculoFixo, condutores, onClose, onSaved }) {
     const [form, setForm] = useState(vazio);
     const [salvando, setSalvando] = useState(false);
+    const [postos, setPostos] = useState([]);
+    const [carregandoPostos, setCarregandoPostos] = useState(false);
+    const [erroPostos, setErroPostos] = useState('');
     const [gerada, setGerada] = useState(null);  // solicitação criada → tela do link
 
     useEffect(() => {
@@ -24,18 +27,33 @@ export default function SolicitarAbastecimentoModal({ isOpen, veiculos, veiculoF
         return () => { setGerada(null); setForm(vazio); };
     }, [isOpen, veiculoFixo]);
 
+    useEffect(() => {
+        if (!isOpen) return;
+        let ativo = true;
+        setPostos([]);
+        setCarregandoPostos(true);
+        setErroPostos('');
+        frotaApi.postosCombustivel()
+            .then(lista => { if (ativo) setPostos(Array.isArray(lista) ? lista : []); })
+            .catch(erro => { if (ativo) setErroPostos(erro.message || 'Não foi possível carregar os postos.'); })
+            .finally(() => { if (ativo) setCarregandoPostos(false); });
+        return () => { ativo = false; };
+    }, [isOpen]);
+
     const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
     const veiculo = (veiculos || []).find(v => String(v.id) === String(form.veiculo_id));
 
     const gerar = async () => {
         if (!form.veiculo_id) { notify.warning('Selecione o veículo.'); return; }
+        if (!form.posto_id) { notify.warning('Selecione o posto cadastrado.'); return; }
         setSalvando(true);
         try {
             // combustivel não vai no payload: o backend usa o do cadastro do
             // veículo, que é onde a informação já vive.
             const nova = await frotaApi.criarSolicitacaoAbastecimento({
                 veiculo_id: form.veiculo_id,
+                posto_id: form.posto_id,
                 condutor_id: form.condutor_id || null,
                 limite_valor: form.limite_valor || null,
                 validade_horas: form.validade_horas || null,
@@ -59,6 +77,7 @@ export default function SolicitarAbastecimentoModal({ isOpen, veiculos, veiculoF
 
     const whatsapp = () => {
         const texto = `Abastecimento autorizado — ${placaBR(gerada.veiculo_placa)} ${gerada.veiculo_modelo || ''}\n`
+            + `Posto: ${gerada.posto}\n`
             + (gerada.limite_valor ? `Limite: ${brl(gerada.limite_valor)}\n` : '')
             + `Abra o link, informe o KM e os litros e anexe a foto do cupom:\n${gerada.url}`;
         window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
@@ -73,8 +92,8 @@ export default function SolicitarAbastecimentoModal({ isOpen, veiculos, veiculoF
                 footer={<button className="frota-btn frota-btn-primary" onClick={onClose}>Fechar</button>}
             >
                 <div className="frota-hint" style={{ marginTop: 0 }}>
-                    <i className="ti ti-check" /> Envie o link ao motorista. Ele preenche KM, litros e
-                    anexa o comprovante — o abastecimento entra na frota quando ele enviar.
+                    <i className="ti ti-check" /> Posto autorizado <b>{gerada.posto}</b>.
+                    Envie o link ao motorista para registrar o abastecimento.
                 </div>
                 <div className="frota-link-box">{gerada.url}</div>
                 <div className="frota-card-actions" style={{ justifyContent: 'flex-end' }}>
@@ -100,7 +119,8 @@ export default function SolicitarAbastecimentoModal({ isOpen, veiculos, veiculoF
             title={<><i className="ti ti-gas-station" style={{ marginRight: 8 }} />Autorizar abastecimento</>}
             footer={<>
                 <button className="frota-btn frota-btn-text" onClick={onClose}>Cancelar</button>
-                <button className="frota-btn frota-btn-primary" onClick={gerar} disabled={salvando}>
+                <button className="frota-btn frota-btn-primary" onClick={gerar}
+                    disabled={salvando || carregandoPostos || !form.posto_id}>
                     <i className="ti ti-link" /> {salvando ? 'Gerando…' : 'Gerar link'}
                 </button>
             </>}
@@ -120,6 +140,18 @@ export default function SolicitarAbastecimentoModal({ isOpen, veiculos, veiculoF
                         <option value="">Condutor atual do veículo</option>
                         {(condutores || []).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
                     </select></div>
+            </div>
+            <div className="frota-field">
+                <label htmlFor="solicitar-abastecimento-posto">Posto *</label>
+                <select id="solicitar-abastecimento-posto" className="frota-inp" required
+                    value={form.posto_id} disabled={carregandoPostos || !postos.length}
+                    onChange={e => set('posto_id', e.target.value)}>
+                    <option value="">{carregandoPostos ? 'Carregando postos…' : 'Selecione o posto cadastrado'}</option>
+                    {postos.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                </select>
+                {erroPostos && <small role="alert">{erroPostos}</small>}
+                {!carregandoPostos && !erroPostos && !postos.length &&
+                    <small>Cadastre um posto na aba Recarga para gerar o link.</small>}
             </div>
             <div className="frota-row2">
                 <div className="frota-field"><label>Limite de valor (opcional)</label>

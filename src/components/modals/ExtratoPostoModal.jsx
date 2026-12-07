@@ -107,7 +107,7 @@ export default function ExtratoPostoModal({ isOpen, posto, onClose, onChanged })
             {resumo && (
                 <div className="frota-kpis" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
                     <div className="frota-kpi">
-                        <div className="frota-kpi-lbl"><i className="ti ti-wallet" /> Recarregado</div>
+                        <div className="frota-kpi-lbl"><i className="ti ti-wallet" /> Recargas e ajustes</div>
                         <div className="frota-kpi-val">{fmt(resumo.total_recarregado)}</div>
                         {resumo.total_pago != null && (
                             <div className="frota-cell-sub">pago {brl(resumo.total_pago)}</div>
