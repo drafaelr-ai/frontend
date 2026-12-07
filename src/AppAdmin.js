@@ -23,6 +23,28 @@ import { iconeCategoria } from './utils/iconeCategoria';
 
 const API_URL_ADMIN = 'https://obraly-admin-api.fly.dev';
 
+const EMPRESAS_IMPOSTOS = [
+    ['construtora', 'Bayma Filho Construtora'],
+    ['holding', 'Bayma Filho Capital Holding'],
+    ['boa_estadia', 'Boa Estadia'],
+];
+const GRUPOS_IMPOSTOS = [...EMPRESAS_IMPOSTOS, ['sem_empresa', 'Sem empresa definida']];
+const nomeEmpresaImposto = empresa => EMPRESAS_IMPOSTOS.find(([id]) => id === empresa)?.[1] ?? 'Sem empresa definida';
+
+function EmpresaImpostoSelect({ value, onChange }) {
+    const id = React.useId();
+    return (
+        <div style={styles.formGroup}>
+            <label htmlFor={id} style={styles.label}>Empresa *</label>
+            <select id={id} required value={value} onChange={e => onChange(e.target.value)} style={styles.select}>
+                <option value="">Selecione a empresa</option>
+                {EMPRESAS_IMPOSTOS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+            </select>
+        </div>
+    );
+}
+
+
 // ===================================================================================
 // CONTEXTO DE AUTENTICAÇÃO
 // ===================================================================================
@@ -276,7 +298,7 @@ const AdminMobileStyles = () => (
 // COMPONENTE: DASHBOARD
 // ===================================================================================
 
-const Dashboard = ({ onIrImoveis }) => {
+const Dashboard = ({ onIrImoveis, onNovoImposto }) => {
     const { token } = useAuthAdmin();
     const [dados, setDados] = useState(null);
     const [dadosAcumulado, setDadosAcumulado] = useState(null);
@@ -710,6 +732,7 @@ const Dashboard = ({ onIrImoveis }) => {
                 <LancamentosImovelModal
                     imovel={imovelModal}
                     token={token}
+                    onNovoImposto={onNovoImposto}
                     onClose={() => setImovelModal(null)}
                 />
             )}
@@ -820,7 +843,7 @@ const ModalLancamentosDashboard = ({ titulo, tipo, mes, ano, token, onClose }) =
 // COMPONENTE: MODAL LANÇAMENTOS DO IMÓVEL
 // ===================================================================================
 
-const LancamentosImovelModal = ({ imovel, token, onClose }) => {
+const LancamentosImovelModal = ({ imovel, token, onClose, onNovoImposto }) => {
     const hoje = new Date();
     // Abre SEM filtro de período (mostra tudo) — antes vinha travado no mês
     // atual e sumia lançamentos de meses passados (ex.: impostos lançados em
@@ -829,6 +852,7 @@ const LancamentosImovelModal = ({ imovel, token, onClose }) => {
     const [ano, setAno] = useState('');
     const [tipo, setTipo] = useState('');
     const [status, setStatus] = useState('');
+    const [empresa, setEmpresa] = useState('');
     const [lancamentos, setLancamentos] = useState([]);
     const [loading, setLoading] = useState(false);
     const [editandoLanc, setEditandoLanc] = useState(null);
@@ -861,9 +885,16 @@ const LancamentosImovelModal = ({ imovel, token, onClose }) => {
         carregar();
     };
 
+    const contaImpostos = imovel.eh_impostos === true;
     const isProprio = imovel.status === 'proprio';
-    const totalDespesas = lancamentos.filter(l => l.tipo === 'despesa' && l.status !== 'cancelado').reduce((a, l) => a + l.valor, 0);
-    const totalReceitas = lancamentos.filter(l => l.tipo === 'receita' && l.status !== 'cancelado').reduce((a, l) => a + l.valor, 0);
+    const grupos = contaImpostos
+        ? GRUPOS_IMPOSTOS.filter(([id]) => !empresa || id === empresa)
+            .map(([id, nome]) => ({ id, nome, itens: lancamentos.filter(l => (l.empresa_imposto || 'sem_empresa') === id) }))
+            .filter(grupo => grupo.itens.length > 0)
+        : [{ id: 'lancamentos', itens: lancamentos }];
+    const lancamentosVisiveis = grupos.flatMap(grupo => grupo.itens);
+    const totalDespesas = lancamentosVisiveis.filter(l => l.tipo === 'despesa' && l.status !== 'cancelado').reduce((a, l) => a + l.valor, 0);
+    const totalReceitas = lancamentosVisiveis.filter(l => l.tipo === 'receita' && l.status !== 'cancelado').reduce((a, l) => a + l.valor, 0);
     const saldo = totalReceitas - totalDespesas;
 
     const mesesNomes = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -878,8 +909,12 @@ const LancamentosImovelModal = ({ imovel, token, onClose }) => {
                 <div style={{ padding:'18px 24px', background:'var(--surface-dark-soft)', borderRadius:'16px 16px 0 0', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
                     <div>
                         <h2 style={{ margin:0, color:'var(--surface-card)', fontSize:'17px', fontWeight:700 }}><i className="ti ti-receipt-2" aria-hidden="true" /> Lançamentos — {imovel.nome}</h2>
-                        <p style={{ margin:'2px 0 0', color:'var(--border-strong)', fontSize:'13px' }}>{imovel.status === 'proprio' ? 'Imóvel próprio' : imovel.status}</p>
+                        <p style={{ margin:'2px 0 0', color:'var(--border-strong)', fontSize:'13px' }}>{contaImpostos ? 'Despesas tributárias por empresa' : isProprio ? 'Imóvel próprio' : imovel.status}</p>
                     </div>
+                    {contaImpostos && onNovoImposto && (
+                        <button type="button" style={{ ...styles.primaryButton, marginLeft: 'auto', marginRight: 10 }}
+                            onClick={() => onNovoImposto(imovel.id)}>Novo lançamento</button>
+                    )}
                     <button onClick={onClose} style={{ background:'rgba(255,255,255,0.15)', border:'none', color:'var(--surface-card)', borderRadius:'8px', width:'34px', height:'34px', cursor:'pointer', fontSize:'18px' }}>×</button>
                 </div>
                 {/* Filtros */}
@@ -903,19 +938,25 @@ const LancamentosImovelModal = ({ imovel, token, onClose }) => {
                         <option value='pago'>Pagos</option>
                         <option value='cancelado'>Cancelados</option>
                     </select>
+                    {contaImpostos && (
+                        <select aria-label="Filtrar por empresa" value={empresa} onChange={e => setEmpresa(e.target.value)} style={styles.select}>
+                            <option value="">Todas as empresas</option>
+                            {GRUPOS_IMPOSTOS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+                        </select>
+                    )}
                 </div>
                 {/* Resumo */}
                 <div style={{ padding:'10px 24px', background:'var(--accent-indigo-surface)', borderBottom:'1px solid var(--border-subtle)', display:'flex', gap:'24px', alignItems:'center' }}>
                     <div><span style={{ fontSize:'12px', color:'var(--status-neutral)' }}>Despesas </span><strong style={{ color:'var(--status-danger-strong)' }}>{formatCurrency(totalDespesas)}</strong></div>
                     {!isProprio && <div><span style={{ fontSize:'12px', color:'var(--status-neutral)' }}>Receitas </span><strong style={{ color:'var(--module-admin)' }}>{formatCurrency(totalReceitas)}</strong></div>}
                     {!isProprio && <div><span style={{ fontSize:'12px', color:'var(--status-neutral)' }}>Saldo </span><strong style={{ color: saldo >= 0 ? 'var(--module-admin)' : 'var(--status-danger-strong)' }}>{formatCurrency(saldo)}</strong></div>}
-                    {isProprio && <span style={{ fontSize:'12px', color:'var(--border-strong)', fontStyle:'italic' }}>Imóvel próprio — receitas/saldo não aplicáveis</span>}
-                    <div style={{ marginLeft:'auto' }}><span style={{ fontSize:'12px', color:'var(--status-neutral)' }}>{lancamentos.length} lançamentos</span></div>
+                    {isProprio && !contaImpostos && <span style={{ fontSize:'12px', color:'var(--border-strong)', fontStyle:'italic' }}>Imóvel próprio — receitas/saldo não aplicáveis</span>}
+                    <div style={{ marginLeft:'auto' }}><span style={{ fontSize:'12px', color:'var(--status-neutral)' }}>{lancamentosVisiveis.length} lançamentos</span></div>
                 </div>
                 {/* Tabela */}
                 <div style={{ overflow:'auto', flex:1 }}>
                     {loading ? <div style={{ textAlign:'center', padding:'40px', color:'var(--status-neutral)' }}>Carregando…</div> :
-                     lancamentos.length === 0 ? <div style={{ textAlign:'center', padding:'40px', color:'var(--status-neutral)' }}>Nenhum lançamento neste período.</div> : (
+                     lancamentosVisiveis.length === 0 ? <div style={{ textAlign:'center', padding:'40px', color:'var(--status-neutral)' }}>Nenhum lançamento neste período.</div> : (
                         <table style={styles.table}>
                             <thead>
                                 <tr>
@@ -923,8 +964,17 @@ const LancamentosImovelModal = ({ imovel, token, onClose }) => {
                                         <th key={h} style={styles.th}>{h}</th>)}
                                 </tr>
                             </thead>
-                            <tbody>
-                                {lancamentos.map(l => (
+                            {grupos.map(grupo => (
+                                <tbody key={grupo.id}>
+                                {grupo.nome && (
+                                    <tr>
+                                        <th scope="rowgroup" colSpan={8} style={{ ...styles.th, background: 'var(--surface-muted)' }}>
+                                            {grupo.nome} · {formatCurrency(grupo.itens.filter(l => l.tipo === 'despesa' && l.status !== 'cancelado')
+                                                .reduce((total, l) => total + l.valor, 0))}
+                                        </th>
+                                    </tr>
+                                )}
+                                {grupo.itens.map(l => (
                                     <tr key={l.id} style={styles.tr}>
                                         <td style={styles.td}>{formatDate(l.data_lancamento)}</td>
                                         <td style={styles.td}>{l.categoria_icone} {l.categoria_nome}</td>
@@ -956,7 +1006,8 @@ const LancamentosImovelModal = ({ imovel, token, onClose }) => {
                                         </td>
                                     </tr>
                                 ))}
-                            </tbody>
+                                </tbody>
+                            ))}
                         </table>
                     )}
                 </div>
@@ -982,6 +1033,7 @@ const LancamentosImovelModal = ({ imovel, token, onClose }) => {
 const EditarLancamentoModal = ({ lancamento, token, categorias, onClose, onSalvo }) => {
     const [form, setForm] = useState({
         descricao: lancamento.descricao || '',
+        empresa_imposto: lancamento.empresa_imposto || '',
         valor: lancamento.valor || '',
         tipo: lancamento.tipo || 'despesa',
         status: lancamento.status || 'pendente',
@@ -1014,6 +1066,7 @@ const EditarLancamentoModal = ({ lancamento, token, categorias, onClose, onSalvo
     const handleSalvar = async () => {
         if (!form.descricao.trim()) { setErro('Descrição é obrigatória.'); return; }
         if (!form.valor || Number(form.valor) <= 0) { setErro('Valor inválido.'); return; }
+        if (lancamento.eh_imposto && !form.empresa_imposto) { setErro('Selecione a empresa.'); return; }
         if (!form.categoria_id) { setErro('Selecione uma categoria.'); return; }
         setSalvando(true); setErro('');
         try {
@@ -1029,6 +1082,7 @@ const EditarLancamentoModal = ({ lancamento, token, categorias, onClose, onSalvo
                 data_vencimento: form.data_vencimento || undefined,
                 data_pagamento: form.data_pagamento || undefined,
             };
+            if (lancamento.eh_imposto) payload.empresa_imposto = form.empresa_imposto;
             if (comprovanteBase64 !== undefined) payload.comprovante_base64 = comprovanteBase64;
             const resp = await fetchWithAuthAdmin(`${API_URL_ADMIN}/lancamentos/${lancamento.id}`, {
                 method: 'PUT',
@@ -1061,6 +1115,8 @@ const EditarLancamentoModal = ({ lancamento, token, categorias, onClose, onSalvo
                             </button>
                         ))}
                     </div>
+                    {lancamento.eh_imposto && <EmpresaImpostoSelect value={form.empresa_imposto}
+                        onChange={empresa => setForm(f => ({ ...f, empresa_imposto: empresa }))} />}
                     {/* Descrição */}
                     <div>
                         <label style={styles.label}>Descrição *</label>
@@ -1158,7 +1214,7 @@ const EditarLancamentoModal = ({ lancamento, token, categorias, onClose, onSalvo
 // COMPONENTE: LISTA DE IMÓVEIS
 // ===================================================================================
 
-const Imoveis = () => {
+const Imoveis = ({ onNovoImposto }) => {
     const { token } = useAuthAdmin();
     const [imoveis, setImoveis] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -1462,6 +1518,7 @@ const Imoveis = () => {
                 <LancamentosImovelModal
                     imovel={imovelLancamentos}
                     token={token}
+                    onNovoImposto={onNovoImposto}
                     onClose={() => setImovelLancamentos(null)}
                 />
             )}
@@ -1643,25 +1700,26 @@ const Imoveis = () => {
 // COMPONENTE: LANÇAMENTOS
 // ===================================================================================
 
-const Lancamentos = () => {
+const Lancamentos = ({ imovelInicial }) => {
     const { token } = useAuthAdmin();
     const [lancamentos, setLancamentos] = useState([]);
     const [imoveis, setImoveis] = useState([]);
     const [categorias, setCategorias] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [showModal, setShowModal] = useState(false);
+    const [showModal, setShowModal] = useState(Boolean(imovelInicial));
     const [showSuperlink, setShowSuperlink] = useState(false);
     const [boletosImovel, setBoletosImovel] = useState([]);
     const [filtros, setFiltros] = useState({
-        imovel_id: '',
+        imovel_id: imovelInicial ? String(imovelInicial) : '',
         tipo: '',
         status: '',
         mes: new Date().getMonth() + 1,
         ano: new Date().getFullYear()
     });
     const [form, setForm] = useState({
-        imovel_id: '',
+        imovel_id: imovelInicial ? String(imovelInicial) : '',
         categoria_id: '',
+        empresa_imposto: '',
         descricao: '',
         valor: '',
         tipo: 'despesa',
@@ -1713,13 +1771,21 @@ const Lancamentos = () => {
         }
     };
 
+    const contaImpostos = imoveis.some(i => String(i.id) === String(form.imovel_id) && i.eh_impostos);
+    const abrirLancamento = () => {
+        if (filtros.imovel_id) setForm(f => ({ ...f, imovel_id: filtros.imovel_id, empresa_imposto: '' }));
+        setShowModal(true);
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (contaImpostos && !form.empresa_imposto) { notify.error('Selecione a empresa.'); return; }
         try {
             const response = await fetchWithAuthAdmin(`${API_URL_ADMIN}/lancamentos`, {
                 method: 'POST',
                 body: JSON.stringify({
                     ...form,
+                    empresa_imposto: contaImpostos ? form.empresa_imposto : undefined,
                     valor: parseFloat(form.valor) || 0,
                     recorrencia_meses: parseInt(form.recorrencia_meses) || 1,
                     qtd_parcelas: parseInt(form.qtd_parcelas) || 1
@@ -1735,6 +1801,7 @@ const Lancamentos = () => {
                 setForm({
                     imovel_id: '',
                     categoria_id: '',
+                    empresa_imposto: '',
                     descricao: '',
                     valor: '',
                     tipo: 'despesa',
@@ -1865,7 +1932,7 @@ const Lancamentos = () => {
                     >
                         <i className="ti ti-share-2" /> Superlink
                     </button>
-                    <button onClick={() => setShowModal(true)} style={styles.primaryButton}>
+                    <button onClick={abrirLancamento} style={styles.primaryButton}>
                         + Novo Lançamento
                     </button>
                 </div>
@@ -1941,7 +2008,11 @@ const Lancamentos = () => {
                             {lancamentos.map(lanc => (
                                 <tr key={lanc.id} style={styles.tr}>
                                     <td style={styles.td}>{formatDate(lanc.data_lancamento)}</td>
-                                    <td style={styles.td}>{lanc.imovel_nome}</td>
+                                    <td style={styles.td}>{lanc.imovel_nome}
+                                        {lanc.eh_imposto && <div style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                                            {nomeEmpresaImposto(lanc.empresa_imposto)}
+                                        </div>}
+                                    </td>
                                     <td style={styles.td}>
                                         <span style={styles.lancIcon}>{lanc.categoria_icone}</span>
                                         {lanc.categoria_nome}
@@ -2010,7 +2081,7 @@ const Lancamentos = () => {
                     <div style={styles.emptyState}>
                         <div style={styles.emptyIcon}><i className="ti ti-cash" aria-hidden="true" /></div>
                         <p>Nenhum lançamento encontrado</p>
-                        <button onClick={() => setShowModal(true)} style={styles.primaryButton}>
+                        <button onClick={abrirLancamento} style={styles.primaryButton}>
                             Criar primeiro lançamento
                         </button>
                     </div>
@@ -2202,10 +2273,11 @@ const Lancamentos = () => {
 
                             <div style={styles.formRow}>
                                 <div style={styles.formGroup}>
-                                    <label style={styles.label}>Imóvel *</label>
+                                    <label htmlFor="novo-lancamento-imovel" style={styles.label}>Imóvel / conta *</label>
                                     <select
+                                        id="novo-lancamento-imovel"
                                         value={form.imovel_id}
-                                        onChange={e => setForm({ ...form, imovel_id: e.target.value })}
+                                        onChange={e => setForm({ ...form, imovel_id: e.target.value, empresa_imposto: '' })}
                                         style={styles.select}
                                         required
                                     >
@@ -2231,6 +2303,8 @@ const Lancamentos = () => {
                                 </div>
                             </div>
 
+                            {contaImpostos && <EmpresaImpostoSelect value={form.empresa_imposto}
+                                onChange={empresa => setForm(f => ({ ...f, empresa_imposto: empresa }))} />}
                             <div style={styles.formGroup}>
                                 <label style={styles.label}>Descrição *</label>
                                 <input
@@ -3398,6 +3472,7 @@ const DashboardAdmin = ({ onBackToModules, onGoToDashboard, onNavigateBack }) =>
     const { user, logout } = useAuthAdmin();
     const { tab: activeMenu, setTab: setActiveMenu, goBack: goBackMenu } = useModuleTabHistory('dashboard');
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [imovelNovoLancamento, setImovelNovoLancamento] = useState(null);
 
     useEffect(() => {
         const handleResize = () => {
@@ -3407,7 +3482,8 @@ const DashboardAdmin = ({ onBackToModules, onGoToDashboard, onNavigateBack }) =>
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    const handleMenuSelect = (id) => {
+    const handleMenuSelect = (id, imovelInicial = null) => {
+        setImovelNovoLancamento(imovelInicial);
         setActiveMenu(id);
         setSidebarOpen(false);
     };
@@ -3416,11 +3492,13 @@ const DashboardAdmin = ({ onBackToModules, onGoToDashboard, onNavigateBack }) =>
         if (!goBackMenu()) (onNavigateBack || onBackToModules)?.();
     };
 
+    const abrirNovoImposto = imovelId => handleMenuSelect('lancamentos', imovelId);
+
     const renderContent = () => {
         switch (activeMenu) {
-            case 'dashboard': return <Dashboard onIrImoveis={() => handleMenuSelect('imoveis')} />;
-            case 'imoveis': return <Imoveis />;
-            case 'lancamentos': return <Lancamentos />;
+            case 'dashboard': return <Dashboard onIrImoveis={() => handleMenuSelect('imoveis')} onNovoImposto={abrirNovoImposto} />;
+            case 'imoveis': return <Imoveis onNovoImposto={abrirNovoImposto} />;
+            case 'lancamentos': return <Lancamentos imovelInicial={imovelNovoLancamento} />;
             case 'boletos': return <GestaoBoletos />;
             case 'relatorios': return <Relatorios />;
             default: return <Dashboard />;
