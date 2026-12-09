@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { compressImages } from '../utils/imageCompression'; // Compressão de imagens
+import React, { useState, useEffect, useRef } from 'react';
+import { compressImages } from '../utils/imageCompression';
 import { API_URL } from '../config';
 import { notify, confirmDialog } from '../utils/notify';
 import { logger } from '../utils/logger';
@@ -191,6 +191,78 @@ const LazyImage = ({ imagemId, arquivoNome, legenda, onDelete, style }) => {
     );
 };
 
+const DiarioAnexos = ({ arquivos, setArquivos, disabled }) => {
+    const cameraRef = useRef(null);
+    const arquivosRef = useRef(null);
+
+    const adicionarArquivos = (e) => {
+        const selecionados = Array.from(e.target.files);
+        e.target.value = '';
+        if (selecionados.length > 0) {
+            setArquivos(prev => [...prev, ...selecionados]);
+        }
+    };
+
+    return (
+        <>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button type="button" className="m-btn-secondary" disabled={disabled}
+                    onClick={() => cameraRef.current?.click()}>
+                    <i className="ti ti-camera" aria-hidden="true" /> Tirar foto
+                </button>
+                <button type="button" className="m-btn-secondary" disabled={disabled}
+                    onClick={() => arquivosRef.current?.click()}>
+                    <i className="ti ti-paperclip" aria-hidden="true" /> Escolher fotos ou PDFs
+                </button>
+                <input ref={cameraRef} type="file" accept="image/*" capture="environment"
+                    aria-label="Foto da câmera" hidden disabled={disabled} onChange={adicionarArquivos} />
+                <input ref={arquivosRef} type="file" accept="image/*,application/pdf" multiple
+                    aria-label="Fotos ou PDFs do celular" hidden disabled={disabled} onChange={adicionarArquivos} />
+            </div>
+            {arquivos.length > 0 && (
+                <ul style={{ display: 'grid', gap: '8px', listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
+                    {arquivos.map((arquivo, index) => (
+                        <li key={index} style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                            gap: '8px', padding: '8px 12px', borderRadius: '4px',
+                            background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)'
+                        }}>
+                            <span style={{ overflowWrap: 'anywhere' }}>{arquivo.name}</span>
+                            <button type="button" className="m-btn-cancel" disabled={disabled}
+                                aria-label={`Remover ${arquivo.name}`}
+                                onClick={() => setArquivos(prev => prev.filter((_, i) => i !== index))}>
+                                Remover
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </>
+    );
+};
+
+const enviarAnexos = async (entradaId, arquivos) => {
+    const pendentes = [];
+    for (const arquivo of arquivos) {
+        try {
+            const [comprimido] = await compressImages([arquivo], {
+                maxWidth: 1920, maxHeight: 1920, quality: 0.8
+            });
+            const base64 = comprimido?.base64?.split(',')[1];
+            if (!base64) throw new Error('Arquivo vazio ou ilegível');
+            const response = await fetchWithAuth(`${API_URL}/diario/${entradaId}/imagens`, {
+                method: 'POST',
+                body: JSON.stringify({ nome: comprimido.nome, base64, legenda: '' })
+            });
+            if (!response.ok) throw new Error('Erro ao enviar arquivo');
+        } catch (err) {
+            pendentes.push(arquivo);
+            logger.error('Erro ao enviar anexo do diário:', arquivo.name, err);
+        }
+    }
+    return pendentes;
+};
+
 // --- MODAL PARA ADICIONAR/EDITAR ENTRADA ---
 const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
     const [formData, setFormData] = useState({
@@ -208,6 +280,7 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
     const [arquivos, setArquivos] = useState([]);
+    const [entradaId, setEntradaId] = useState(entrada?.id);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -215,11 +288,11 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
         setError(null);
 
         try {
-            const url = entrada
-                ? `${API_URL}/diario/${entrada.id}`
+            const url = entradaId
+                ? `${API_URL}/diario/${entradaId}`
                 : `${API_URL}/obras/${obraId}/diario`;
-            
-            const method = entrada ? 'PUT' : 'POST';
+
+            const method = entradaId ? 'PUT' : 'POST';
 
             const response = await fetchWithAuth(url, {
                 method,
@@ -233,73 +306,27 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
 
             const data = await response.json();
             
-            // Se houver arquivos, fazer upload de cada um
-            if (arquivos.length > 0) {
-                const entradaId = data.entrada?.id || data.id;
-                
-                try {
-                    // Comprimir imagens antes de enviar
-                    logger.debug('Comprimindo imagens...');
-                    const compressedFiles = await compressImages(arquivos, {
-                        maxWidth: 1920,
-                        maxHeight: 1920,
-                        quality: 0.8
-                    });
+            const id = data.entrada?.id || data.id || entradaId;
+            setEntradaId(id);
 
-                    for (const arquivo of compressedFiles) {
-                        // Converter arquivo para base64
-                        const base64 = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onload = () => {
-                                const base64String = reader.result.split(',')[1]; // Remove o prefixo data:...
-                                resolve(base64String);
-                            };
-                            reader.onerror = reject;
-                            reader.readAsDataURL(arquivo);
-                        });
-                        
-                        const uploadResponse = await fetchWithAuth(
-                            `${API_URL}/diario/${entradaId}/imagens`,
-                            {
-                                method: 'POST',
-                                body: JSON.stringify({
-                                    nome: arquivo.name,
-                                    base64: base64,
-                                    legenda: ''
-                                })
-                            }
-                        );
-                        
-                        if (!uploadResponse.ok) {
-                            logger.error('Erro ao fazer upload de arquivo:', arquivo.name);
-                        }
-                    }
-                } catch (uploadError) {
-                    logger.error('Erro no upload de arquivos:', uploadError);
-                    // Continua mesmo se houver erro no upload de imagens
-                }
-            }
-            
-            // Garantir que o callback seja chamado SEMPRE, independente dos uploads
+            const pendentes = await enviarAnexos(id, arquivos);
             onSave(data);
+            if (pendentes.length > 0) {
+                setArquivos(pendentes);
+                setError('A entrada foi salva. Revise os anexos restantes e toque em Atualizar para tentar enviá-los novamente.');
+                return;
+            }
+
             onClose();
         } catch (err) {
             setError(err.message);
+        } finally {
             setIsLoading(false);
         }
     };
 
     const handleChange = (field, value) => {
         setFormData(prev => ({ ...prev, [field]: value }));
-    };
-
-    const handleArquivosChange = (e) => {
-        const files = Array.from(e.target.files);
-        setArquivos(files);
-    };
-
-    const removerArquivo = (index) => {
-        setArquivos(prev => prev.filter((_, i) => i !== index));
     };
 
     const modalStyles = {
@@ -369,7 +396,7 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
     };
 
     return (
-        <div style={modalStyles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <div style={modalStyles.overlay} onClick={(e) => !isLoading && e.target === e.currentTarget && onClose()}>
             <div style={modalStyles.content}>
                 <h2 style={{ marginTop: 0, color: 'var(--text-primary)' }}>
                     {entrada
@@ -491,68 +518,8 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
 
                     {/* Campo de Anexos */}
                     <div style={modalStyles.formGroup}>
-                        <label style={modalStyles.label}><i className="ti ti-paperclip" aria-hidden="true" /> Anexos (Fotos e PDFs)</label>
-                        <input
-                            type="file"
-                            multiple
-                            accept="image/*,application/pdf"
-                            onChange={handleArquivosChange}
-                            style={{
-                                ...modalStyles.input,
-                                padding: '8px',
-                                cursor: 'pointer'
-                            }}
-                        />
-                        {arquivos.length > 0 && (
-                            <div style={{ marginTop: '10px' }}>
-                                <div style={{ fontSize: '0.9em', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                                    {arquivos.length} arquivo(s) selecionado(s):
-                                </div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                    {arquivos.map((arquivo, index) => (
-                                        <div
-                                            key={index}
-                                            style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                padding: '8px 12px',
-                                                backgroundColor: 'var(--surface-subtle)',
-                                                borderRadius: '4px',
-                                                border: '1px solid var(--border-subtle)'
-                                            }}
-                                        >
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <span style={{ fontSize: '1.2em', color: 'var(--text-muted)' }}>
-                                                    <i className={`ti ${arquivo.type.startsWith('image/') ? 'ti-photo' : 'ti-file-text'}`} aria-hidden="true" />
-                                                </span>
-                                                <span style={{ fontSize: '0.9em' }}>
-                                                    {arquivo.name}
-                                                    <span style={{ color: 'var(--text-muted)', marginLeft: '8px' }}>
-                                                        ({(arquivo.size / 1024).toFixed(0)} KB)
-                                                    </span>
-                                                </span>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => removerArquivo(index)}
-                                                style={{
-                                                    backgroundColor: 'var(--status-danger)',
-                                                    color: 'var(--text-on-dark)',
-                                                    border: 'none',
-                                                    borderRadius: '4px',
-                                                    padding: '4px 8px',
-                                                    cursor: 'pointer',
-                                                    fontSize: '0.85em'
-                                                }}
-                                            >
-                                                Remover
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+                        <div style={modalStyles.label}><i className="ti ti-paperclip" aria-hidden="true" /> Anexos (Fotos e PDFs)</div>
+                        <DiarioAnexos arquivos={arquivos} setArquivos={setArquivos} disabled={isLoading} />
                     </div>
 
                     {error && (
@@ -577,7 +544,7 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
                         >
                             {isLoading 
                                 ? (arquivos.length > 0 ? 'Salvando e enviando arquivos...' : 'Salvando...') 
-                                : entrada ? 'Atualizar' : 'Adicionar'
+                                : entradaId ? 'Atualizar' : 'Adicionar'
                             }
                         </button>
                     </div>
@@ -593,51 +560,18 @@ const DiarioDetalhesModal = ({ entrada, onClose, onEdit, onDelete, onAddImage })
     const [isUploading, setIsUploading] = useState(false);
 
     const handleImageUpload = async () => {
-        if (imageFiles.length === 0) {
-            notify.warning('Selecione pelo menos um arquivo');
-            return;
-        }
-
         setIsUploading(true);
         try {
-            // Comprimir imagens antes de enviar
-            logger.debug('Comprimindo imagens...');
-            const compressedFiles = await compressImages(imageFiles, {
-                maxWidth: 1920,
-                maxHeight: 1920,
-                quality: 0.8
-            });
-
-            for (const file of compressedFiles) {
-                // Converter arquivo para base64
-                const base64 = await new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                        const base64String = reader.result.split(',')[1]; // Remove o prefixo data:...
-                        resolve(base64String);
-                    };
-                    reader.readAsDataURL(file);
-                });
-
-                const response = await fetchWithAuth(`${API_URL}/diario/${entrada.id}/imagens`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        nome: file.name,
-                        base64: base64,
-                        legenda: ''
-                    })
-                });
-
-                if (!response.ok) {
-                    throw new Error('Erro ao enviar arquivo');
-                }
+            const pendentes = await enviarAnexos(entrada.id, imageFiles);
+            setImageFiles(pendentes);
+            if (pendentes.length < imageFiles.length) {
+                await onAddImage();
             }
-
-            notify.success('Arquivos adicionados com sucesso!');
-            setImageFiles([]);
-            onAddImage(); // Recarrega os dados
-        } catch (err) {
-            notify.error('Erro ao enviar arquivos: ' + err.message);
+            if (pendentes.length > 0) {
+                notify.error('Alguns anexos não foram enviados. Tente novamente com os arquivos restantes.');
+            } else {
+                notify.success('Arquivos adicionados com sucesso!');
+            }
         } finally {
             setIsUploading(false);
         }
@@ -741,7 +675,7 @@ const DiarioDetalhesModal = ({ entrada, onClose, onEdit, onDelete, onAddImage })
     };
 
     return (
-        <div style={modalStyles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <div style={modalStyles.overlay} onClick={(e) => !isUploading && e.target === e.currentTarget && onClose()}>
             <div style={modalStyles.content}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                     <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>
@@ -809,21 +743,15 @@ const DiarioDetalhesModal = ({ entrada, onClose, onEdit, onDelete, onAddImage })
                 <div style={modalStyles.section}>
                     <div style={modalStyles.sectionTitle}><i className="ti ti-paperclip" aria-hidden="true" /> Anexos (Fotos e PDFs)</div>
 
-                    {/* Upload de novos anexos */}
                     <div style={{ marginBottom: '15px', padding: '10px', backgroundColor: 'var(--surface-card)', borderRadius: '4px' }}>
-                        <input
-                            type="file"
-                            multiple
-                            accept="image/*,application/pdf"
-                            onChange={(e) => setImageFiles(Array.from(e.target.files))}
-                            style={{ marginBottom: '10px' }}
-                        />
+                        <DiarioAnexos arquivos={imageFiles} setArquivos={setImageFiles} disabled={isUploading} />
                         {imageFiles.length > 0 && (
                             <button
+                                type="button"
                                 onClick={handleImageUpload}
                                 disabled={isUploading}
                                 className="submit-btn"
-                                style={{ padding: '8px 15px', fontSize: '0.9em' }}
+                                style={{ marginTop: '10px', padding: '8px 15px', fontSize: '0.9em' }}
                             >
                                 {isUploading ? 'Enviando...' : `Enviar ${imageFiles.length} arquivo(s)`}
                             </button>
@@ -852,14 +780,14 @@ const DiarioDetalhesModal = ({ entrada, onClose, onEdit, onDelete, onAddImage })
                 </div>
 
                 <div style={modalStyles.buttonGroup}>
-                    <button onClick={onClose} className="voltar-btn">
+                    <button onClick={onClose} className="voltar-btn" disabled={isUploading}>
                         Fechar
                     </button>
                     <div style={{ display: 'flex', gap: '10px' }}>
-                        <button onClick={() => onEdit(entrada)} className="submit-btn" style={{ backgroundColor: 'var(--status-neutral)' }}>
+                        <button onClick={() => onEdit(entrada)} disabled={isUploading} className="submit-btn" style={{ backgroundColor: 'var(--status-neutral)' }}>
                             <i className="ti ti-pencil" aria-hidden="true" /> Editar
                         </button>
-                        <button onClick={() => onDelete(entrada.id)} className="voltar-btn">
+                        <button onClick={() => onDelete(entrada.id)} disabled={isUploading} className="voltar-btn">
                             <i className="ti ti-trash" aria-hidden="true" /> Excluir
                         </button>
                     </div>
@@ -914,6 +842,7 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
             
             logger.debug('Entradas processadas (array):', entradasArray);
             setEntradas(entradasArray);
+            setEntradaSelecionada(anterior => entradasArray.find(entrada => entrada.id === anterior?.id) || anterior);
         } catch (err) {
             logger.error('Erro ao carregar entradas:', err);
             notify.error('Erro ao carregar o diário: ' + err.message);
