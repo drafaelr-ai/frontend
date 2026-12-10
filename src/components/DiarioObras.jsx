@@ -367,6 +367,14 @@ const MIN_DESCRICAO_DIA = 20;
 // fica trancada por não ter fotos na época.
 const MIN_FOTOS_ATIVIDADE = 3;
 
+// Importação do planejamento desligada a pedido do usuário (10/12/2026). O
+// código fica: a coluna diario_obra.planejamento_atividade_id, a rota
+// /diario/atividades-planejadas e este campo continuam de pé, e religar é
+// trocar este false por true. Entrada que já tem vínculo gravado o mantém ao
+// ser editada — bloquear importação nova não é o mesmo que apagar o que já foi
+// ligado.
+const IMPORTAR_DO_PLANEJAMENTO = false;
+
 let sequenciaAtividade = 0;
 
 const ehFoto = (anexo) => !!anexo.file?.type?.startsWith('image/');
@@ -451,6 +459,8 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
     // obra não tem planejamento, ou a rota nega, o campo de texto continua
     // sendo o caminho — por isso a falha aqui é silenciosa.
     useEffect(() => {
+        // Desligado: não adianta pedir a lista para um campo que não aparece.
+        if (!IMPORTAR_DO_PLANEJAMENTO) return undefined;
         let vivo = true;
         (async () => {
             try {
@@ -802,7 +812,7 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
                                 )}
                             </div>
 
-                            {planejadas.length > 0 && (
+                            {IMPORTAR_DO_PLANEJAMENTO && planejadas.length > 0 && (
                                 <div style={modalStyles.formGroup}>
                                     <label style={modalStyles.label}
                                         htmlFor={`planejamento-${atv.chave}`}>

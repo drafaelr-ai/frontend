@@ -191,42 +191,34 @@ describe('formulário do diário do dia', () => {
         expect(screen.queryByRole('button', { name: /Remover atividade/ })).not.toBeInTheDocument();
     });
 
-    it('importa a atividade do planejamento e guarda o vínculo', async () => {
+    it('não oferece importação do planejamento — bloqueada no diário', async () => {
         servidor();
         await abrirFormulario();
 
-        // O select só aparece depois que a lista do planejamento chega.
-        fireEvent.change(await screen.findByLabelText('Importar do planejamento'),
-            { target: { value: '7' } });
-
-        const titulo = screen.getAllByLabelText('Atividade *')[0];
-        expect(titulo).toHaveValue('Concretagem da laje');
-        expect(screen.getAllByLabelText('Responsável')[0]).toHaveValue('Equipe B');
-        // Importou, mas não travou: o texto continua editável.
-        fireEvent.change(titulo, { target: { value: 'Concretagem da laje — 2º pav' } });
-
-        preencherDia();
-        fireEvent.change(screen.getAllByLabelText('Fotos ou PDFs do celular')[0],
-            { target: { files: maisFotos(3) } });
-        salvar();
-
-        await waitFor(() => expect(gravacoes()).toHaveLength(1));
-        expect(gravacoes()[0][2]).toMatchObject({
-            titulo: 'Concretagem da laje — 2º pav',
-            planejamento_atividade_id: 7
-        });
-    });
-
-    it('esconde a importação quando a obra não tem planejamento', async () => {
-        servidor({ atividades: [] });
-        await abrirFormulario();
-
-        // Espera o pedido terminar: sem isso o teste passaria só por chegar
-        // antes da resposta, provando nada.
-        await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledWith(
-            expect.stringContaining('/diario/atividades-planejadas')));
+        // Nem o campo aparece, nem a lista é pedida: campo que não existe não
+        // justifica uma requisição a cada abertura do formulário.
         expect(screen.queryByLabelText('Importar do planejamento')).not.toBeInTheDocument();
         expect(screen.getAllByLabelText('Atividade *')).toHaveLength(1);
+        expect(fetchWithAuth.mock.calls.some(
+            ([url]) => url.includes('atividades-planejadas'))).toBe(false);
+    });
+
+    it('mantém o vínculo que a entrada já tinha ao ser editada', async () => {
+        const comVinculo = {
+            ...entrada, descricao: 'Concretagem liberada pela manhã, sem chuva.',
+            planejamento_atividade_id: 7, fotos: [{ id: 1, arquivo_nome: 'a.jpg' }]
+        };
+        servidor({ entradas: [comVinculo] });
+        render(<DiarioObras obraId={5} obraNome="Obra teste" embedded />);
+        fireEvent.click(await screen.findByText(comVinculo.titulo));
+        fireEvent.click(screen.getByRole('button', { name: /Editar/ }));
+        await screen.findByText('Atividade 1');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+
+        // Bloquear importação nova não apaga o que já estava ligado.
+        await waitFor(() => expect(gravacoes()).toHaveLength(1));
+        expect(gravacoes()[0][2].planejamento_atividade_id).toBe(7);
     });
 
     it('não pede mais materiais utilizados', async () => {
