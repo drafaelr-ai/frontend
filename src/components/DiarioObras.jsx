@@ -353,69 +353,244 @@ const enviarAnexos = async (entradaId, anexos) => {
 };
 
 // --- MODAL PARA ADICIONAR/EDITAR ENTRADA ---
+// O diário é do DIA: em cima ficam os campos do dia e embaixo as atividades,
+// uma debaixo da outra. Cada atividade vira uma linha de diario_obra com os
+// campos do dia repetidos — é o que permite abrir uma atividade sozinha e
+// ainda saber de que dia ela é. O PDF agrupa de volta por data.
+
+// Espelha MIN_DESCRICAO_DIARIO em routes/diario.py. O servidor é quem manda;
+// isto aqui só evita a ida até ele para dizer o óbvio.
+const MIN_DESCRICAO_DIA = 20;
+
+// Foto é prova de serviço feito. Menos de três não conta história nenhuma —
+// regra pedida pelo usuário. Vale só para atividade nova: entrada antiga não
+// fica trancada por não ter fotos na época.
+const MIN_FOTOS_ATIVIDADE = 3;
+
+let sequenciaAtividade = 0;
+
+const ehFoto = (anexo) => !!anexo.file?.type?.startsWith('image/');
+
+const fotosJaSalvas = (entrada) => (entrada?.fotos || []).filter(
+    (foto) => !(foto.arquivo_nome || '').toLowerCase().endsWith('.pdf')
+).length;
+
+const novaAtividade = (entrada) => ({
+    chave: `atividade-${++sequenciaAtividade}`,
+    id: entrada?.id || null,
+    titulo: entrada?.titulo || '',
+    responsavel: entrada?.responsavel || '',
+    observacoes: entrada?.observacoes || '',
+    planejamento_atividade_id: entrada?.planejamento_atividade_id || '',
+    anexos: [],
+    jaTemFotos: fotosJaSalvas(entrada),
+    aviso: null
+});
+
+// Campo de data com botão para abrir o calendário. O indicador nativo do
+// <input type="date"> some ou vira um alvo de poucos pixels no WebView do
+// Android, que é onde o diário é preenchido — daí o botão explícito.
+const CampoData = ({ valor, aoMudar, rotulo, disabled, style }) => {
+    const campoRef = useRef(null);
+
+    const abrirCalendario = () => {
+        const campo = campoRef.current;
+        if (!campo) return;
+        try {
+            if (typeof campo.showPicker === 'function') {
+                campo.showPicker();
+                return;
+            }
+        } catch {
+            // showPicker lança em WebView antigo e em campo fora da tela.
+        }
+        campo.focus();
+        campo.click();
+    };
+
+    return (
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'stretch' }}>
+            <input
+                ref={campoRef}
+                type="date"
+                value={valor}
+                aria-label={rotulo}
+                disabled={disabled}
+                onChange={(e) => aoMudar(e.target.value)}
+                style={{ flex: 1, minWidth: 0, ...style }}
+            />
+            <button
+                type="button"
+                className="m-btn-secondary"
+                disabled={disabled}
+                aria-label={`Abrir calendário de ${rotulo}`}
+                onClick={abrirCalendario}
+                style={{ padding: '0 14px', flexShrink: 0 }}
+            >
+                <i className="ti ti-calendar" aria-hidden="true" />
+            </button>
+        </div>
+    );
+};
+
 const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
-    const [formData, setFormData] = useState({
+    const [dia, setDia] = useState({
         data: entrada?.data || new Date().toISOString().split('T')[0],
-        titulo: entrada?.titulo || '',
         descricao: entrada?.descricao || '',
         clima: entrada?.clima || '',
         temperatura: entrada?.temperatura || '',
-        atividades_realizadas: entrada?.atividades_realizadas || '',
         equipe_presente: entrada?.equipe_presente || '',
-        materiais_utilizados: entrada?.materiais_utilizados || '',
-        equipamentos_utilizados: entrada?.equipamentos_utilizados || '',
-        observacoes: entrada?.observacoes || ''
+        equipamentos_utilizados: entrada?.equipamentos_utilizados || ''
     });
+    const [atividades, setAtividades] = useState(() => [novaAtividade(entrada)]);
+    const [planejadas, setPlanejadas] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
-    const [arquivos, setArquivos] = useState([]);
-    const [entradaId, setEntradaId] = useState(entrada?.id);
+
+    // Atividades do planejamento desta obra, para preencher sem digitar. Se a
+    // obra não tem planejamento, ou a rota nega, o campo de texto continua
+    // sendo o caminho — por isso a falha aqui é silenciosa.
+    useEffect(() => {
+        let vivo = true;
+        (async () => {
+            try {
+                const resposta = await fetchWithAuth(
+                    `${API_URL}/obras/${obraId}/diario/atividades-planejadas`);
+                if (!resposta.ok) return;
+                const dados = await resposta.json();
+                if (vivo) setPlanejadas(Array.isArray(dados.atividades) ? dados.atividades : []);
+            } catch (err) {
+                logger.debug('Planejamento indisponível para o diário:', err);
+            }
+        })();
+        return () => { vivo = false; };
+    }, [obraId]);
+
+    const mudarDia = (campo, valor) => setDia(prev => ({ ...prev, [campo]: valor }));
+
+    const mudarAtividade = (chave, campo, valor) => setAtividades(prev => prev.map(
+        atv => atv.chave === chave ? { ...atv, [campo]: valor } : atv));
+
+    const setAnexosDe = (chave) => (atualiza) => setAtividades(prev => prev.map(
+        atv => atv.chave !== chave ? atv : {
+            ...atv,
+            anexos: typeof atualiza === 'function' ? atualiza(atv.anexos) : atualiza
+        }));
+
+    // Importar do planejamento preenche, não trava: o título continua
+    // editável depois, que é como o usuário pediu ("selecionar ou editar").
+    const importarDoPlanejamento = (chave, valorId) => setAtividades(prev => prev.map(atv => {
+        if (atv.chave !== chave) return atv;
+        if (!valorId) return { ...atv, planejamento_atividade_id: '' };
+        const escolhida = planejadas.find(p => String(p.id) === String(valorId));
+        if (!escolhida) return atv;
+        return {
+            ...atv,
+            planejamento_atividade_id: escolhida.id,
+            titulo: escolhida.titulo || atv.titulo,
+            responsavel: escolhida.responsavel || atv.responsavel
+        };
+    }));
+
+    const adicionarAtividade = () => setAtividades(prev => [...prev, novaAtividade(null)]);
+
+    const removerAtividade = (chave) => setAtividades(prev => {
+        if (prev.length <= 1) return prev;
+        return prev.filter(atv => {
+            if (atv.chave !== chave) return true;
+            atv.anexos.forEach(anexo => soltarPreview(anexo.preview));
+            return false;
+        });
+    });
+
+    const primeiroProblema = () => {
+        if (!dia.data) return 'Escolha a data do diário.';
+        if (dia.descricao.trim().length < MIN_DESCRICAO_DIA) {
+            return `Descreva o dia com pelo menos ${MIN_DESCRICAO_DIA} caracteres.`;
+        }
+        for (let i = 0; i < atividades.length; i += 1) {
+            const atv = atividades[i];
+            const posicao = atividades.length > 1 ? ` ${i + 1}` : '';
+            if (!atv.titulo.trim()) return `Informe a atividade${posicao}.`;
+            if (atv.id) continue;   // entrada que já existe não é barrada por foto
+            const fotos = atv.jaTemFotos + atv.anexos.filter(ehFoto).length;
+            if (fotos < MIN_FOTOS_ATIVIDADE) {
+                return `A atividade${posicao} precisa de pelo menos `
+                    + `${MIN_FOTOS_ATIVIDADE} fotos — tem ${fotos}.`;
+            }
+        }
+        return null;
+    };
+
+    const corpoDaAtividade = (atv) => ({
+        ...dia,
+        titulo: atv.titulo.trim(),
+        responsavel: atv.responsavel.trim(),
+        observacoes: atv.observacoes,
+        planejamento_atividade_id: atv.planejamento_atividade_id || null
+    });
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const problema = primeiroProblema();
+        if (problema) {
+            setError(problema);
+            return;
+        }
+
         setIsLoading(true);
         setError(null);
 
-        try {
-            const url = entradaId
-                ? `${API_URL}/diario/${entradaId}`
-                : `${API_URL}/obras/${obraId}/diario`;
+        const pendentes = [];
+        let salvas = 0;
 
-            const method = entradaId ? 'PUT' : 'POST';
+        for (const atv of atividades) {
+            try {
+                // Atividade que já tem id é atualizada. Sem isso, reenviar o
+                // formulário depois de uma falha parcial duplicaria tudo que
+                // já tinha entrado.
+                const resposta = await fetchWithAuth(
+                    atv.id ? `${API_URL}/diario/${atv.id}` : `${API_URL}/obras/${obraId}/diario`,
+                    { method: atv.id ? 'PUT' : 'POST', body: JSON.stringify(corpoDaAtividade(atv)) }
+                );
 
-            const response = await fetchWithAuth(url, {
-                method,
-                body: JSON.stringify(formData)
-            });
+                if (!resposta.ok) {
+                    const erro = await resposta.json().catch(() => ({}));
+                    pendentes.push({ ...atv, aviso: erro.erro || 'Não foi possível salvar.' });
+                    continue;
+                }
 
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.erro || 'Erro ao salvar entrada');
+                const dados = await resposta.json();
+                const id = dados.entrada?.id || dados.id || atv.id;
+                const naoEnviados = await enviarAnexos(id, atv.anexos);
+                salvas += 1;
+                if (naoEnviados.length > 0) {
+                    pendentes.push({
+                        ...atv, id, anexos: naoEnviados,
+                        aviso: 'A atividade foi salva, mas estas fotos não subiram.'
+                    });
+                }
+            } catch (err) {
+                logger.error('Erro ao salvar atividade do diário:', err);
+                pendentes.push({ ...atv, aviso: 'Não foi possível falar com o servidor.' });
             }
-
-            const data = await response.json();
-            
-            const id = data.entrada?.id || data.id || entradaId;
-            setEntradaId(id);
-
-            const pendentes = await enviarAnexos(id, arquivos);
-            onSave(data);
-            if (pendentes.length > 0) {
-                setArquivos(pendentes);
-                setError('A entrada foi salva. Revise os anexos restantes e toque em Atualizar para tentar enviá-los novamente.');
-                return;
-            }
-
-            onClose();
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setIsLoading(false);
         }
-    };
 
-    const handleChange = (field, value) => {
-        setFormData(prev => ({ ...prev, [field]: value }));
+        await onSave({ salvas });
+
+        if (pendentes.length === 0) {
+            setIsLoading(false);
+            onClose();
+            return;
+        }
+
+        setAtividades(pendentes);
+        setError(
+            salvas > 0
+                ? `${salvas} atividade(s) salva(s). Revise as que ficaram abaixo e envie de novo.`
+                : 'Nada foi salvo. Revise as atividades e tente de novo.'
+        );
+        setIsLoading(false);
     };
 
     const modalStyles = {
@@ -476,6 +651,25 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
             gap: '15px',
             marginBottom: '20px'
         },
+        cartaoAtividade: {
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '16px',
+            marginBottom: '16px',
+            background: 'var(--surface-subtle)'
+        },
+        cabecalhoAtividade: {
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            marginBottom: '12px'
+        },
+        dica: {
+            margin: '4px 0 0 0',
+            fontSize: 'var(--text-xs)',
+            color: 'var(--text-muted)'
+        },
         buttonGroup: {
             display: 'flex',
             gap: '10px',
@@ -483,6 +677,8 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
             marginTop: '20px'
         }
     };
+
+    const faltamDescricao = MIN_DESCRICAO_DIA - dia.descricao.trim().length;
 
     return (
         <div style={modalStyles.overlay} onClick={(e) => !isLoading && e.target === e.currentTarget && onClose()}>
@@ -496,45 +692,23 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
                 <form onSubmit={handleSubmit}>
                     <div style={modalStyles.row}>
                         <div style={modalStyles.formGroup}>
-                            <label style={modalStyles.label}>Data *</label>
-                            <input
-                                type="date"
-                                value={formData.data}
-                                onChange={(e) => handleChange('data', e.target.value)}
+                            <label style={modalStyles.label} htmlFor="diario-data">Data *</label>
+                            <CampoData
+                                valor={dia.data}
+                                aoMudar={(valor) => mudarDia('data', valor)}
+                                rotulo="Data do diário"
+                                disabled={isLoading}
                                 style={modalStyles.input}
-                                required
                             />
                         </div>
                         <div style={modalStyles.formGroup}>
-                            <label style={modalStyles.label}>Título *</label>
-                            <input
-                                type="text"
-                                value={formData.titulo}
-                                onChange={(e) => handleChange('titulo', e.target.value)}
-                                style={modalStyles.input}
-                                placeholder="Ex: Fundação concluída"
-                                required
-                            />
-                        </div>
-                    </div>
-
-                    <div style={modalStyles.formGroup}>
-                        <label style={modalStyles.label}>Descrição</label>
-                        <textarea
-                            value={formData.descricao}
-                            onChange={(e) => handleChange('descricao', e.target.value)}
-                            style={modalStyles.textarea}
-                            placeholder="Descrição geral do dia..."
-                        />
-                    </div>
-
-                    <div style={modalStyles.row}>
-                        <div style={modalStyles.formGroup}>
-                            <label style={modalStyles.label}>Clima</label>
+                            <label style={modalStyles.label} htmlFor="diario-clima">Clima</label>
                             <select
-                                value={formData.clima}
-                                onChange={(e) => handleChange('clima', e.target.value)}
+                                id="diario-clima"
+                                value={dia.clima}
+                                onChange={(e) => mudarDia('clima', e.target.value)}
                                 style={modalStyles.input}
+                                disabled={isLoading}
                             >
                                 <option value="">Selecione...</option>
                                 <option value="Ensolarado">Ensolarado</option>
@@ -543,76 +717,195 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
                                 <option value="Chuvoso">Chuvoso</option>
                             </select>
                         </div>
+                    </div>
+
+                    <div style={modalStyles.formGroup}>
+                        <label style={modalStyles.label} htmlFor="diario-descricao">
+                            Descrição do dia *
+                        </label>
+                        <textarea
+                            id="diario-descricao"
+                            value={dia.descricao}
+                            onChange={(e) => mudarDia('descricao', e.target.value)}
+                            style={modalStyles.textarea}
+                            disabled={isLoading}
+                            placeholder="Como foi o dia na obra: frentes abertas, impedimentos, visitas..."
+                        />
+                        <p style={modalStyles.dica}>
+                            {faltamDescricao > 0
+                                ? `Faltam ${faltamDescricao} caracteres para o mínimo de ${MIN_DESCRICAO_DIA}.`
+                                : 'Descrição no tamanho mínimo.'}
+                        </p>
+                    </div>
+
+                    <div style={modalStyles.row}>
                         <div style={modalStyles.formGroup}>
-                            <label style={modalStyles.label}>Temperatura</label>
+                            <label style={modalStyles.label} htmlFor="diario-temperatura">Temperatura</label>
                             <input
+                                id="diario-temperatura"
                                 type="text"
-                                value={formData.temperatura}
-                                onChange={(e) => handleChange('temperatura', e.target.value)}
+                                value={dia.temperatura}
+                                onChange={(e) => mudarDia('temperatura', e.target.value)}
                                 style={modalStyles.input}
+                                disabled={isLoading}
                                 placeholder="Ex: 28°C"
+                            />
+                        </div>
+                        <div style={modalStyles.formGroup}>
+                            <label style={modalStyles.label} htmlFor="diario-equipamentos">
+                                Equipamentos Utilizados
+                            </label>
+                            <input
+                                id="diario-equipamentos"
+                                type="text"
+                                value={dia.equipamentos_utilizados}
+                                onChange={(e) => mudarDia('equipamentos_utilizados', e.target.value)}
+                                style={modalStyles.input}
+                                disabled={isLoading}
+                                placeholder="Ex: Betoneira, Furadeira, Andaime"
                             />
                         </div>
                     </div>
 
                     <div style={modalStyles.formGroup}>
-                        <label style={modalStyles.label}>Atividades Realizadas</label>
+                        <label style={modalStyles.label} htmlFor="diario-equipe">Equipe Presente</label>
                         <textarea
-                            value={formData.atividades_realizadas}
-                            onChange={(e) => handleChange('atividades_realizadas', e.target.value)}
-                            style={modalStyles.textarea}
-                            placeholder="Descreva as atividades realizadas no dia..."
-                        />
-                    </div>
-
-                    <div style={modalStyles.formGroup}>
-                        <label style={modalStyles.label}>Equipe Presente</label>
-                        <textarea
-                            value={formData.equipe_presente}
-                            onChange={(e) => handleChange('equipe_presente', e.target.value)}
+                            id="diario-equipe"
+                            value={dia.equipe_presente}
+                            onChange={(e) => mudarDia('equipe_presente', e.target.value)}
                             style={{ ...modalStyles.textarea, minHeight: '60px' }}
+                            disabled={isLoading}
                             placeholder="Ex: João (Pedreiro), Maria (Servente), Pedro (Eletricista)"
                         />
                     </div>
 
-                    <div style={modalStyles.formGroup}>
-                        <label style={modalStyles.label}>Materiais Utilizados</label>
-                        <textarea
-                            value={formData.materiais_utilizados}
-                            onChange={(e) => handleChange('materiais_utilizados', e.target.value)}
-                            style={{ ...modalStyles.textarea, minHeight: '60px' }}
-                            placeholder="Ex: 10 sacos de cimento, 2m³ de areia"
-                        />
-                    </div>
+                    <h3 style={{ color: 'var(--text-primary)', marginBottom: '12px' }}>
+                        <i className="ti ti-list-check" aria-hidden="true" /> Atividades do dia
+                    </h3>
 
-                    <div style={modalStyles.formGroup}>
-                        <label style={modalStyles.label}>Equipamentos Utilizados</label>
-                        <textarea
-                            value={formData.equipamentos_utilizados}
-                            onChange={(e) => handleChange('equipamentos_utilizados', e.target.value)}
-                            style={{ ...modalStyles.textarea, minHeight: '60px' }}
-                            placeholder="Ex: Betoneira, Furadeira, Andaime"
-                        />
-                    </div>
+                    {atividades.map((atv, indice) => (
+                        <fieldset key={atv.chave} style={modalStyles.cartaoAtividade}>
+                            <div style={modalStyles.cabecalhoAtividade}>
+                                <legend style={{ ...modalStyles.label, marginBottom: 0, padding: 0 }}>
+                                    Atividade {indice + 1}
+                                </legend>
+                                {atividades.length > 1 && (
+                                    <button
+                                        type="button"
+                                        className="m-btn-cancel"
+                                        disabled={isLoading}
+                                        aria-label={`Remover atividade ${indice + 1}`}
+                                        onClick={() => removerAtividade(atv.chave)}
+                                    >
+                                        <i className="ti ti-trash" aria-hidden="true" /> Remover
+                                    </button>
+                                )}
+                            </div>
 
-                    <div style={modalStyles.formGroup}>
-                        <label style={modalStyles.label}>Observações</label>
-                        <textarea
-                            value={formData.observacoes}
-                            onChange={(e) => handleChange('observacoes', e.target.value)}
-                            style={{ ...modalStyles.textarea, minHeight: '80px' }}
-                            placeholder="Observações gerais, problemas encontrados, etc..."
-                        />
-                    </div>
+                            {planejadas.length > 0 && (
+                                <div style={modalStyles.formGroup}>
+                                    <label style={modalStyles.label}
+                                        htmlFor={`planejamento-${atv.chave}`}>
+                                        Importar do planejamento
+                                    </label>
+                                    <select
+                                        id={`planejamento-${atv.chave}`}
+                                        value={atv.planejamento_atividade_id || ''}
+                                        onChange={(e) => importarDoPlanejamento(atv.chave, e.target.value)}
+                                        style={modalStyles.input}
+                                        disabled={isLoading}
+                                    >
+                                        <option value="">Não importar — escrever abaixo</option>
+                                        {planejadas.map(p => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.etapa_nome ? `${p.etapa_nome} · ` : ''}{p.titulo}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
 
-                    {/* Campo de Anexos */}
-                    <div style={modalStyles.formGroup}>
-                        <div style={modalStyles.label}><i className="ti ti-paperclip" aria-hidden="true" /> Anexos (Fotos e PDFs)</div>
-                        <DiarioAnexos arquivos={arquivos} setArquivos={setArquivos} disabled={isLoading} />
-                    </div>
+                            <div style={modalStyles.formGroup}>
+                                <label style={modalStyles.label} htmlFor={`titulo-${atv.chave}`}>
+                                    Atividade *
+                                </label>
+                                <input
+                                    id={`titulo-${atv.chave}`}
+                                    type="text"
+                                    value={atv.titulo}
+                                    onChange={(e) => mudarAtividade(atv.chave, 'titulo', e.target.value)}
+                                    style={modalStyles.input}
+                                    disabled={isLoading}
+                                    placeholder="Ex: Concretagem da laje do 2º pavimento"
+                                />
+                            </div>
+
+                            <div style={modalStyles.formGroup}>
+                                <label style={modalStyles.label} htmlFor={`responsavel-${atv.chave}`}>
+                                    Responsável
+                                </label>
+                                <input
+                                    id={`responsavel-${atv.chave}`}
+                                    type="text"
+                                    value={atv.responsavel}
+                                    maxLength={160}
+                                    onChange={(e) => mudarAtividade(atv.chave, 'responsavel', e.target.value)}
+                                    style={modalStyles.input}
+                                    disabled={isLoading}
+                                    placeholder="Quem tocou esta atividade"
+                                />
+                            </div>
+
+                            <div style={modalStyles.formGroup}>
+                                <label style={modalStyles.label} htmlFor={`observacoes-${atv.chave}`}>
+                                    Observações
+                                </label>
+                                <textarea
+                                    id={`observacoes-${atv.chave}`}
+                                    value={atv.observacoes}
+                                    onChange={(e) => mudarAtividade(atv.chave, 'observacoes', e.target.value)}
+                                    style={{ ...modalStyles.textarea, minHeight: '70px' }}
+                                    disabled={isLoading}
+                                    placeholder="Problemas, retrabalho, material faltando..."
+                                />
+                            </div>
+
+                            <div style={modalStyles.formGroup}>
+                                <div style={modalStyles.label}>
+                                    <i className="ti ti-paperclip" aria-hidden="true" /> Fotos desta atividade
+                                </div>
+                                <DiarioAnexos
+                                    arquivos={atv.anexos}
+                                    setArquivos={setAnexosDe(atv.chave)}
+                                    disabled={isLoading}
+                                />
+                                <p style={modalStyles.dica}>
+                                    {atv.id
+                                        ? 'As fotos novas entram junto das que já estão nesta entrada.'
+                                        : `Mínimo de ${MIN_FOTOS_ATIVIDADE} fotos — `
+                                          + `${atv.anexos.filter(ehFoto).length} escolhida(s).`}
+                                </p>
+                            </div>
+
+                            {atv.aviso && (
+                                <p style={{ margin: 0, color: 'var(--status-danger)', fontSize: 'var(--text-sm)' }}>
+                                    {atv.aviso}
+                                </p>
+                            )}
+                        </fieldset>
+                    ))}
+
+                    <button
+                        type="button"
+                        className="m-btn-secondary"
+                        onClick={adicionarAtividade}
+                        disabled={isLoading}
+                    >
+                        <i className="ti ti-plus" aria-hidden="true" /> Adicionar atividade
+                    </button>
 
                     {error && (
-                        <div style={{ color: 'var(--status-danger)', marginBottom: '15px', padding: '10px', backgroundColor: 'var(--status-danger-bg)', borderRadius: 'var(--radius-md)' }}>
+                        <div style={{ color: 'var(--status-danger)', margin: '15px 0', padding: '10px', backgroundColor: 'var(--status-danger-bg)', borderRadius: 'var(--radius-md)' }}>
                             {error}
                         </div>
                     )}
@@ -631,10 +924,7 @@ const DiarioFormModal = ({ entrada, obraId, onClose, onSave }) => {
                             className="submit-btn"
                             disabled={isLoading}
                         >
-                            {isLoading 
-                                ? (arquivos.length > 0 ? 'Salvando e enviando arquivos...' : 'Salvando...') 
-                                : entradaId ? 'Atualizar' : 'Adicionar'
-                            }
+                            {isLoading ? 'Salvando...' : entrada ? 'Atualizar' : 'Salvar diário do dia'}
                         </button>
                     </div>
                 </form>
@@ -774,6 +1064,13 @@ const DiarioDetalhesModal = ({ entrada, onClose, onEdit, onDelete, onAddImage })
                         {formatDate(entrada.data)}
                     </div>
                 </div>
+
+                {entrada.responsavel && (
+                    <div style={modalStyles.section}>
+                        <div style={modalStyles.sectionTitle}><i className="ti ti-user" aria-hidden="true" /> Responsável</div>
+                        <div>{entrada.responsavel}</div>
+                    </div>
+                )}
 
                 {entrada.descricao && (
                     <div style={modalStyles.section}>
@@ -1046,6 +1343,10 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
             .map(([data, atividades]) => ({
                 data,
                 atividades,
+                // A descrição é do dia e fica gravada igual em todas as
+                // atividades dele. Mostrar uma vez no cabeçalho, e não em
+                // cada linha, é o mesmo critério que o PDF usa.
+                descricao: atividades[0]?.descricao || '',
                 fotos: atividades.reduce((total, e) => total + (e.fotos?.length || 0), 0)
             }));
     }, [entradas, filtroData]);
@@ -1109,10 +1410,10 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
                 </button>
 
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <input
-                        type="date"
-                        value={filtroData}
-                        onChange={(e) => setFiltroData(e.target.value)}
+                    <CampoData
+                        valor={filtroData}
+                        aoMudar={setFiltroData}
+                        rotulo="Filtrar por data"
                         style={{ padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-default)', background: 'var(--surface-card)', color: 'var(--text-primary)', fontSize: 'var(--text-sm)' }}
                     />
                     {filtroData && (
@@ -1182,6 +1483,15 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
                                 </span>
                             </button>
 
+                            {dia.descricao && (
+                                <p style={{
+                                    margin: 0, padding: '10px 16px 0',
+                                    color: 'var(--text-secondary)', fontSize: 'var(--text-sm)'
+                                }}>
+                                    {dia.descricao}
+                                </p>
+                            )}
+
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                                 {dia.atividades.map(entrada => (
                                     <div
@@ -1198,6 +1508,11 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
                                                 <h4 style={{ margin: '0 0 2px 0', color: 'var(--text-primary)', fontSize: 'var(--text-md)' }}>
                                                     {entrada.titulo || `Entrada de ${formatDate(entrada.data)}`}
                                                 </h4>
+                                                {entrada.responsavel && (
+                                                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+                                                        <i className="ti ti-user" aria-hidden="true" /> {entrada.responsavel}
+                                                    </p>
+                                                )}
                                                 {(entrada.clima || entrada.temperatura) && (
                                                     <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
                                                         {entrada.clima}
@@ -1216,11 +1531,19 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
                                                 </span>
                                             )}
                                         </div>
-                                        {entrada.descricao && (
-                                            <p style={{ margin: '6px 0 0 0', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                {entrada.descricao.substring(0, 150)}{entrada.descricao.length > 150 && '...'}
-                                            </p>
-                                        )}
+                                        {(() => {
+                                            // Observação é da atividade. A descrição só reaparece
+                                            // aqui quando difere da do dia — entradas antigas, de
+                                            // antes do formulário por dia, têm uma em cada.
+                                            const resumo = (entrada.observacoes || '').trim()
+                                                || (entrada.descricao !== dia.descricao ? entrada.descricao : '');
+                                            if (!resumo) return null;
+                                            return (
+                                                <p style={{ margin: '6px 0 0 0', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                    {resumo.substring(0, 150)}{resumo.length > 150 && '...'}
+                                                </p>
+                                            );
+                                        })()}
                                     </div>
                                 ))}
                             </div>

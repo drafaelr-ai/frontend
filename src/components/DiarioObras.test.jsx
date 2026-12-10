@@ -16,11 +16,42 @@ const foto = new File(['foto'], 'camera.jpg', { type: 'image/jpeg' });
 const pdf = new File(['pdf'], 'relatorio.pdf', { type: 'application/pdf' });
 const entrada = { id: 13, titulo: 'Fundação', data: '2026-12-09', imagens: [] };
 
+const DESCRICAO = 'Concretagem liberada pela manhã, sem chuva.';
+const PLANEJADAS = [{
+    id: 7, titulo: 'Concretagem da laje', etapa_nome: 'Estrutura',
+    responsavel: 'Equipe B', status: 'em_andamento'
+}];
+
+const maisFotos = (quantas) => Array.from({ length: quantas }, (_, i) =>
+    new File(['f'], `extra${i}.jpg`, { type: 'image/jpeg' }));
+
 // jsdom não implementa createObjectURL. A prévia é justamente o que estes
 // testes precisam ver, então ela entra aqui como espiã — e revokeObjectURL
 // junto, para dar para provar que a prévia é solta e não vaza memória.
 let urlsCriadas;
 let urlsSoltas;
+
+// Roteia por URL em vez de por ordem de chamada: o formulário busca as
+// atividades do planejamento ao abrir, e uma fila ordenada quebraria a cada
+// pedido novo que o componente passasse a fazer.
+const servidor = ({ entradas = [], atividades = PLANEJADAS } = {}) => {
+    fetchWithAuth.mockImplementation(async (url, init) => {
+        if (url.endsWith('/diario/atividades-planejadas')) return resposta({ atividades });
+        if (url.endsWith('/imagens')) return resposta({});
+        // O POST da entrada e o GET da lista batem na mesma URL; o que separa
+        // os dois é o método.
+        if (init?.method) return resposta({ entrada });
+        return resposta({ entradas });
+    });
+};
+
+const gravacoes = () => fetchWithAuth.mock.calls
+    .filter(([url, init]) => init?.method && !url.endsWith('/imagens'))
+    .map(([url, init]) => [new URL(url).pathname, init.method, JSON.parse(init.body)]);
+
+const anexosEnviados = () => fetchWithAuth.mock.calls
+    .filter(([url]) => url.endsWith('/imagens'))
+    .map(([, init]) => JSON.parse(init.body));
 
 beforeEach(() => {
     fetchWithAuth.mockReset();
@@ -40,44 +71,250 @@ beforeEach(() => {
     }]);
 });
 
-function escolherAnexos() {
-    const camera = screen.getByLabelText('Foto da câmera');
-    const arquivos = screen.getByLabelText('Fotos ou PDFs do celular');
-    expect(camera).toHaveAttribute('capture', 'environment');
-    expect(camera).toHaveAttribute('accept', 'image/*');
-    expect(arquivos).not.toHaveAttribute('capture');
-    expect(arquivos).toHaveAttribute('multiple');
-
-    const abrirCamera = jest.spyOn(camera, 'click').mockImplementation(() => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Tirar foto' }));
-    expect(abrirCamera).toHaveBeenCalledTimes(1);
-    fireEvent.change(camera, { target: { files: [foto] } });
-    fireEvent.change(arquivos, { target: { files: [pdf] } });
-    expect(screen.getByText(foto.name)).toBeVisible();
-    expect(screen.getByText(pdf.name)).toBeVisible();
-}
-
-it('anexa foto da câmera e PDF a uma nova entrada', async () => {
-    fetchWithAuth
-        .mockResolvedValueOnce(resposta({ entradas: [] }))
-        .mockResolvedValueOnce(resposta({ entrada }))
-        .mockResolvedValueOnce(resposta({}))
-        .mockResolvedValueOnce(resposta({}))
-        .mockResolvedValueOnce(resposta({ entradas: [entrada] }));
-
+async function abrirFormulario() {
     render(<DiarioObras obraId={5} obraNome="Obra teste" embedded />);
     await screen.findByText('Nenhuma entrada encontrada.');
     fireEvent.click(screen.getByRole('button', { name: 'Nova Entrada' }));
-    fireEvent.change(screen.getByPlaceholderText('Ex: Fundação concluída'), { target: { value: entrada.titulo } });
-    escolherAnexos();
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await screen.findByText('Atividade 1');
+}
 
-    expect(await screen.findByText(entrada.titulo)).toBeVisible();
-    const envios = fetchWithAuth.mock.calls.filter(([url]) => url.endsWith('/diario/13/imagens'));
-    expect(envios.map(([, init]) => JSON.parse(init.body))).toEqual([
-        { nome: foto.name, base64: 'YWJj', legenda: '' },
-        { nome: pdf.name, base64: 'YWJj', legenda: '' },
-    ]);
+const preencherDia = (texto = DESCRICAO) =>
+    fireEvent.change(screen.getByLabelText('Descrição do dia *'), { target: { value: texto } });
+
+const preencherAtividade = (indice, titulo, arquivos) => {
+    fireEvent.change(screen.getAllByLabelText('Atividade *')[indice], { target: { value: titulo } });
+    if (arquivos) {
+        fireEvent.change(screen.getAllByLabelText('Fotos ou PDFs do celular')[indice],
+            { target: { files: arquivos } });
+    }
+};
+
+const salvar = () => fireEvent.click(screen.getByRole('button', { name: 'Salvar diário do dia' }));
+
+describe('formulário do diário do dia', () => {
+    it('grava o dia e a atividade com as fotos e os comentários de cada uma', async () => {
+        servidor();
+        await abrirFormulario();
+
+        preencherDia();
+        fireEvent.change(screen.getByLabelText('Equipe Presente'), { target: { value: 'João, Maria' } });
+        preencherAtividade(0, 'Ferragem do pilar P3', [foto, ...maisFotos(2)]);
+        fireEvent.change(screen.getAllByLabelText('Responsável')[0], { target: { value: 'Equipe A' } });
+        fireEvent.change(screen.getAllByLabelText('Observações')[0], { target: { value: 'Faltou vibrador' } });
+        fireEvent.change(screen.getByLabelText(`Comentário de ${foto.name}`),
+            { target: { value: '  Pilar P3 armado  ' } });
+
+        salvar();
+
+        await waitFor(() => expect(gravacoes()).toHaveLength(1));
+        const [caminho, metodo, corpo] = gravacoes()[0];
+        expect([caminho, metodo]).toEqual(['/obras/5/diario', 'POST']);
+        expect(corpo).toMatchObject({
+            titulo: 'Ferragem do pilar P3',
+            descricao: DESCRICAO,
+            responsavel: 'Equipe A',
+            observacoes: 'Faltou vibrador',
+            equipe_presente: 'João, Maria'
+        });
+        await waitFor(() => expect(anexosEnviados()).toHaveLength(3));
+        expect(anexosEnviados()[0]).toEqual({ nome: foto.name, base64: 'YWJj', legenda: 'Pilar P3 armado' });
+    });
+
+    it('não deixa salvar com a descrição do dia curta demais', async () => {
+        servidor();
+        await abrirFormulario();
+
+        preencherDia('Dia normal');
+        preencherAtividade(0, 'Ferragem', maisFotos(3));
+        salvar();
+
+        expect(await screen.findByText(/pelo menos 20 caracteres/)).toBeVisible();
+        expect(gravacoes()).toEqual([]);
+    });
+
+    it('exige o mínimo de três fotos por atividade nova', async () => {
+        servidor();
+        await abrirFormulario();
+
+        preencherDia();
+        preencherAtividade(0, 'Ferragem', [foto, pdf]);
+        salvar();
+
+        // O PDF anexado não conta como foto — só uma das duas é imagem.
+        expect(await screen.findByText(/pelo menos 3 fotos — tem 1/)).toBeVisible();
+        expect(gravacoes()).toEqual([]);
+    });
+
+    it('cobra a atividade em branco antes de falar de foto', async () => {
+        servidor();
+        await abrirFormulario();
+
+        preencherDia();
+        salvar();
+
+        expect(await screen.findByText('Informe a atividade.')).toBeVisible();
+    });
+
+    it('adiciona uma segunda atividade e grava as duas no mesmo dia', async () => {
+        servidor();
+        await abrirFormulario();
+
+        preencherDia();
+        preencherAtividade(0, 'Ferragem do pilar', maisFotos(3));
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade' }));
+        await screen.findByText('Atividade 2');
+        preencherAtividade(1, 'Assentamento de blocos', maisFotos(3));
+
+        salvar();
+
+        await waitFor(() => expect(gravacoes()).toHaveLength(2));
+        const corpos = gravacoes().map(([, , corpo]) => corpo);
+        expect(corpos.map(c => c.titulo)).toEqual(['Ferragem do pilar', 'Assentamento de blocos']);
+        // O dia é o mesmo nas duas: é o que deixa o PDF juntar de volta.
+        expect(corpos[0].data).toBe(corpos[1].data);
+        expect(corpos[0].descricao).toBe(DESCRICAO);
+        expect(corpos[1].descricao).toBe(DESCRICAO);
+        expect(gravacoes().every(([caminho, metodo]) => caminho === '/obras/5/diario' && metodo === 'POST'))
+            .toBe(true);
+    });
+
+    it('remove uma atividade que foi adicionada por engano', async () => {
+        servidor();
+        await abrirFormulario();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Adicionar atividade' }));
+        await screen.findByText('Atividade 2');
+        fireEvent.click(screen.getByRole('button', { name: 'Remover atividade 2' }));
+
+        expect(screen.queryByText('Atividade 2')).not.toBeInTheDocument();
+        // Com uma atividade só não há o que remover.
+        expect(screen.queryByRole('button', { name: /Remover atividade/ })).not.toBeInTheDocument();
+    });
+
+    it('importa a atividade do planejamento e guarda o vínculo', async () => {
+        servidor();
+        await abrirFormulario();
+
+        // O select só aparece depois que a lista do planejamento chega.
+        fireEvent.change(await screen.findByLabelText('Importar do planejamento'),
+            { target: { value: '7' } });
+
+        const titulo = screen.getAllByLabelText('Atividade *')[0];
+        expect(titulo).toHaveValue('Concretagem da laje');
+        expect(screen.getAllByLabelText('Responsável')[0]).toHaveValue('Equipe B');
+        // Importou, mas não travou: o texto continua editável.
+        fireEvent.change(titulo, { target: { value: 'Concretagem da laje — 2º pav' } });
+
+        preencherDia();
+        fireEvent.change(screen.getAllByLabelText('Fotos ou PDFs do celular')[0],
+            { target: { files: maisFotos(3) } });
+        salvar();
+
+        await waitFor(() => expect(gravacoes()).toHaveLength(1));
+        expect(gravacoes()[0][2]).toMatchObject({
+            titulo: 'Concretagem da laje — 2º pav',
+            planejamento_atividade_id: 7
+        });
+    });
+
+    it('esconde a importação quando a obra não tem planejamento', async () => {
+        servidor({ atividades: [] });
+        await abrirFormulario();
+
+        // Espera o pedido terminar: sem isso o teste passaria só por chegar
+        // antes da resposta, provando nada.
+        await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledWith(
+            expect.stringContaining('/diario/atividades-planejadas')));
+        expect(screen.queryByLabelText('Importar do planejamento')).not.toBeInTheDocument();
+        expect(screen.getAllByLabelText('Atividade *')).toHaveLength(1);
+    });
+
+    it('não pede mais materiais utilizados', async () => {
+        servidor();
+        await abrirFormulario();
+
+        expect(screen.queryByText('Materiais Utilizados')).not.toBeInTheDocument();
+        expect(screen.queryByPlaceholderText(/sacos de cimento/)).not.toBeInTheDocument();
+    });
+
+    it('abre o calendário pelo botão ao lado da data', async () => {
+        servidor();
+        await abrirFormulario();
+
+        const campo = screen.getByLabelText('Data do diário');
+        campo.showPicker = jest.fn();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir calendário de Data do diário' }));
+
+        expect(campo.showPicker).toHaveBeenCalledTimes(1);
+    });
+
+    it('cai no foco quando o WebView não tem showPicker', async () => {
+        servidor();
+        await abrirFormulario();
+
+        const campo = screen.getByLabelText('Data do diário');
+        expect(campo.showPicker).toBeUndefined();
+        const clique = jest.spyOn(campo, 'click').mockImplementation(() => {});
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir calendário de Data do diário' }));
+
+        expect(clique).toHaveBeenCalledTimes(1);
+        expect(campo).toHaveFocus();
+    });
+
+    it('o filtro de data da lista também tem botão de calendário', async () => {
+        servidor({ entradas: [entrada] });
+        render(<DiarioObras obraId={5} obraNome="Obra teste" embedded />);
+        await screen.findByText(entrada.titulo);
+
+        const campo = screen.getByLabelText('Filtrar por data');
+        campo.showPicker = jest.fn();
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir calendário de Filtrar por data' }));
+
+        expect(campo.showPicker).toHaveBeenCalledTimes(1);
+    });
+
+    it('depois de uma falha parcial o reenvio atualiza, não duplica', async () => {
+        fetchWithAuth.mockImplementation(async (url, init) => {
+            if (url.endsWith('/diario/atividades-planejadas')) return resposta({ atividades: PLANEJADAS });
+            if (url.endsWith('/imagens')) return { ok: false };
+            if (init?.method) return resposta({ entrada });
+            return resposta({ entradas: [] });
+        });
+        await abrirFormulario();
+
+        preencherDia();
+        preencherAtividade(0, 'Ferragem', maisFotos(3));
+        salvar();
+
+        expect(await screen.findByText(/estas fotos não subiram/)).toBeVisible();
+
+        // Segundo envio: a entrada já existe, então vai de PUT no id que voltou.
+        salvar();
+        await waitFor(() => expect(gravacoes()).toHaveLength(2));
+        expect(gravacoes().map(([caminho, metodo]) => [caminho, metodo])).toEqual([
+            ['/obras/5/diario', 'POST'],
+            ['/diario/13', 'PUT'],
+        ]);
+    });
+
+    it('mostra a prévia da foto antes de salvar e solta ao remover', async () => {
+        servidor();
+        await abrirFormulario();
+
+        fireEvent.change(screen.getAllByLabelText('Foto da câmera')[0], { target: { files: [foto] } });
+        fireEvent.change(screen.getAllByLabelText('Fotos ou PDFs do celular')[0], { target: { files: [pdf] } });
+
+        // A foto vira miniatura; o PDF, que não tem o que pré-visualizar, fica com ícone.
+        expect(screen.getByRole('img', { name: `Prévia de ${foto.name}` }))
+            .toHaveAttribute('src', urlsCriadas[0].url);
+        expect(urlsCriadas.map(u => u.arquivo)).toEqual([foto]);
+        expect(screen.queryByRole('img', { name: `Prévia de ${pdf.name}` })).not.toBeInTheDocument();
+        expect(screen.getByLabelText(`Comentário de ${foto.name}`)).toHaveAttribute('maxlength', '500');
+
+        fireEvent.click(screen.getByRole('button', { name: `Remover ${foto.name}` }));
+        expect(screen.queryByRole('img', { name: `Prévia de ${foto.name}` })).not.toBeInTheDocument();
+        expect(urlsSoltas).toEqual([urlsCriadas[0].url]);
+    });
 });
 
 it('mostra a foto anexada aos detalhes e mantém disponível só o arquivo cujo envio falhou', async () => {
@@ -92,7 +329,12 @@ it('mostra a foto anexada aos detalhes e mantém disponível só o arquivo cujo 
 
     render(<DiarioObras obraId={5} obraNome="Obra teste" embedded />);
     fireEvent.click(await screen.findByText(entrada.titulo));
-    escolherAnexos();
+
+    const camera = screen.getByLabelText('Foto da câmera');
+    const arquivos = screen.getByLabelText('Fotos ou PDFs do celular');
+    expect(camera).toHaveAttribute('capture', 'environment');
+    fireEvent.change(camera, { target: { files: [foto] } });
+    fireEvent.change(arquivos, { target: { files: [pdf] } });
 
     fetchWithAuth.mockImplementationOnce(async () => resposta({}))
         .mockImplementationOnce(async () => ({ ok: false }))
@@ -106,91 +348,11 @@ it('mostra a foto anexada aos detalhes e mantém disponível só o arquivo cujo 
     expect(screen.getByRole('button', { name: `Remover ${pdf.name}` })).toBeEnabled();
 });
 
-it('repete o envio que falhou sem criar outra entrada no diário', async () => {
-    fetchWithAuth
-        .mockResolvedValueOnce(resposta({ entradas: [] }))
-        .mockResolvedValueOnce(resposta({ entrada }))
-        .mockResolvedValueOnce({ ok: false })
-        .mockResolvedValueOnce(resposta({ entradas: [entrada] }))
-        .mockResolvedValueOnce(resposta({ entrada }))
-        .mockResolvedValueOnce(resposta({}))
-        .mockResolvedValueOnce(resposta({ entradas: [entrada] }));
-
-    render(<DiarioObras obraId={5} obraNome="Obra teste" embedded />);
-    await screen.findByText('Nenhuma entrada encontrada.');
-    fireEvent.click(screen.getByRole('button', { name: 'Nova Entrada' }));
-    fireEvent.change(screen.getByPlaceholderText('Ex: Fundação concluída'), { target: { value: entrada.titulo } });
-    fireEvent.change(screen.getByLabelText('Foto da câmera'), { target: { files: [foto] } });
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
-
-    await screen.findByText(/A entrada foi salva/);
-    expect(screen.getByText(foto.name)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Tirar foto' })).not.toBeInTheDocument());
-
-    const gravacoes = fetchWithAuth.mock.calls.filter(([url, init]) => init?.method && !url.endsWith('/imagens'));
-    expect(gravacoes.map(([url, init]) => [new URL(url).pathname, init.method])).toEqual([
-        ['/obras/5/diario', 'POST'], ['/diario/13', 'PUT'],
-    ]);
-});
-
-it('mostra a prévia da foto antes de salvar e manda o comentário de cada uma', async () => {
-    fetchWithAuth
-        .mockResolvedValueOnce(resposta({ entradas: [] }))
-        .mockResolvedValueOnce(resposta({ entrada }))
-        .mockResolvedValueOnce(resposta({}))
-        .mockResolvedValueOnce(resposta({}))
-        .mockResolvedValueOnce(resposta({ entradas: [entrada] }));
-
-    render(<DiarioObras obraId={5} obraNome="Obra teste" embedded />);
-    await screen.findByText('Nenhuma entrada encontrada.');
-    fireEvent.click(screen.getByRole('button', { name: 'Nova Entrada' }));
-    fireEvent.change(screen.getByPlaceholderText('Ex: Fundação concluída'), { target: { value: entrada.titulo } });
-    fireEvent.change(screen.getByLabelText('Foto da câmera'), { target: { files: [foto] } });
-    fireEvent.change(screen.getByLabelText('Fotos ou PDFs do celular'), { target: { files: [pdf] } });
-
-    // A foto vira miniatura; o PDF, que não tem o que pré-visualizar, fica com ícone.
-    const previa = screen.getByRole('img', { name: `Prévia de ${foto.name}` });
-    expect(previa).toHaveAttribute('src', urlsCriadas[0].url);
-    expect(urlsCriadas.map(u => u.arquivo)).toEqual([foto]);
-    expect(screen.queryByRole('img', { name: `Prévia de ${pdf.name}` })).not.toBeInTheDocument();
-
-    const comentarioFoto = screen.getByLabelText(`Comentário de ${foto.name}`);
-    expect(comentarioFoto).toHaveAttribute('maxlength', '500');
-    fireEvent.change(comentarioFoto, { target: { value: '  Ferragem do pilar P3  ' } });
-    fireEvent.change(screen.getByLabelText(`Comentário de ${pdf.name}`), { target: { value: 'Memorial' } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
-    expect(await screen.findByText(entrada.titulo)).toBeVisible();
-
-    const envios = fetchWithAuth.mock.calls.filter(([url]) => url.endsWith('/diario/13/imagens'));
-    expect(envios.map(([, init]) => JSON.parse(init.body))).toEqual([
-        { nome: foto.name, base64: 'YWJj', legenda: 'Ferragem do pilar P3' },
-        { nome: pdf.name, base64: 'YWJj', legenda: 'Memorial' },
-    ]);
-    // Enviada a foto, a prévia é solta: senão o arquivo inteiro fica preso na memória.
-    expect(urlsSoltas).toContain(urlsCriadas[0].url);
-});
-
-it('solta a prévia quando a foto é removida da lista', async () => {
-    fetchWithAuth.mockResolvedValue(resposta({ entradas: [] }));
-
-    render(<DiarioObras obraId={5} obraNome="Obra teste" embedded />);
-    await screen.findByText('Nenhuma entrada encontrada.');
-    fireEvent.click(screen.getByRole('button', { name: 'Nova Entrada' }));
-    fireEvent.change(screen.getByLabelText('Foto da câmera'), { target: { files: [foto] } });
-
-    expect(screen.getByRole('img', { name: `Prévia de ${foto.name}` })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: `Remover ${foto.name}` }));
-
-    expect(screen.queryByRole('img', { name: `Prévia de ${foto.name}` })).not.toBeInTheDocument();
-    expect(urlsSoltas).toEqual([urlsCriadas[0].url]);
-});
-
 describe('diário agrupado por dia', () => {
+    const DESCRICAO_DO_DIA = 'Dia seco, concretagem liberada pela manhã.';
     const doDia9 = [
-        { id: 1, titulo: 'Assoalho e formas da piscina', data: '2026-12-09', fotos: [{ id: 1 }, { id: 2 }], imagens: [] },
-        { id: 2, titulo: 'Ferragem da rampa', data: '2026-12-09', fotos: [{ id: 3 }], imagens: [] },
+        { id: 1, titulo: 'Assoalho e formas da piscina', data: '2026-12-09', descricao: DESCRICAO_DO_DIA, observacoes: 'Faltou vibrador', responsavel: 'Equipe A', fotos: [{ id: 1 }, { id: 2 }], imagens: [] },
+        { id: 2, titulo: 'Ferragem da rampa', data: '2026-12-09', descricao: DESCRICAO_DO_DIA, fotos: [{ id: 3 }], imagens: [] },
     ];
     const doDia8 = [{ id: 3, titulo: 'Baldrame', data: '2026-12-08', fotos: [], imagens: [] }];
 
@@ -213,6 +375,17 @@ describe('diário agrupado por dia', () => {
         expect(screen.getAllByRole('button', { name: /Abrir PDF do diário de/ })).toHaveLength(2);
         // E as atividades continuam ali dentro, cada uma clicável.
         expect(screen.getByText('Ferragem da rampa')).toBeVisible();
+    });
+
+    it('a descrição do dia aparece uma vez, e a atividade mostra o que é dela', async () => {
+        await abrirLista();
+
+        // As duas atividades do dia 9 guardam a mesma descrição; na tela ela
+        // sai uma vez só, no cabeçalho do dia.
+        expect(screen.getAllByText(DESCRICAO_DO_DIA)).toHaveLength(1);
+        // No lugar dela, cada linha mostra o que é da atividade.
+        expect(screen.getByText('Faltou vibrador')).toBeVisible();
+        expect(screen.getByText(/Equipe A/)).toBeVisible();
     });
 
     it('clicar no dia abre o PDF daquele dia', async () => {
