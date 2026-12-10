@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { compressImages } from '../utils/imageCompression';
 import { API_URL } from '../config';
 import { notify, confirmDialog } from '../utils/notify';
 import { logger } from '../utils/logger';
-import { fetchWithAuth } from '../auth/fetchWithAuth';
+import { fetchWithAuth, fetchWithAuthTimeout } from '../auth/fetchWithAuth';
 
 // Helper para formatar datas
 const formatDate = (dateString) => {
@@ -191,17 +191,63 @@ const LazyImage = ({ imagemId, arquivoNome, legenda, onDelete, style }) => {
     );
 };
 
+// Limite da coluna legenda em models/diario_imagem.py (String(500)). Cortar
+// aqui evita que um comentário longo vire 500 só na hora de enviar.
+const MAX_COMENTARIO_FOTO = 500;
+
+let sequenciaAnexo = 0;
+
+// Preview local: o arquivo escolhido só vira URL na memória do navegador,
+// nada sobe antes de a pessoa confirmar. Em ambiente sem createObjectURL
+// (jsdom, WebView antigo) o anexo continua funcionando, só sem a miniatura.
+const criarPreview = (arquivo) => {
+    if (!arquivo.type?.startsWith('image/')) return null;
+    try {
+        return URL.createObjectURL(arquivo);
+    } catch {
+        return null;
+    }
+};
+
+const soltarPreview = (preview) => {
+    if (!preview) return;
+    try { URL.revokeObjectURL(preview); } catch { /* nada a fazer */ }
+};
+
+const novoAnexo = (arquivo) => ({
+    chave: `anexo-${++sequenciaAnexo}`,
+    file: arquivo,
+    legenda: '',
+    preview: criarPreview(arquivo)
+});
+
 const DiarioAnexos = ({ arquivos, setArquivos, disabled }) => {
     const cameraRef = useRef(null);
     const arquivosRef = useRef(null);
+
+    // Cada preview segura o arquivo inteiro na memória do navegador até ser
+    // revogado. Num diário de 18 fotos isso é dezenas de MB presos à toa.
+    const listaRef = useRef(arquivos);
+    listaRef.current = arquivos;
+    useEffect(() => () => listaRef.current.forEach(a => soltarPreview(a.preview)), []);
 
     const adicionarArquivos = (e) => {
         const selecionados = Array.from(e.target.files);
         e.target.value = '';
         if (selecionados.length > 0) {
-            setArquivos(prev => [...prev, ...selecionados]);
+            setArquivos(prev => [...prev, ...selecionados.map(novoAnexo)]);
         }
     };
+
+    const remover = (chave) => setArquivos(prev => prev.filter(anexo => {
+        if (anexo.chave !== chave) return true;
+        soltarPreview(anexo.preview);
+        return false;
+    }));
+
+    const escreverComentario = (chave, texto) => setArquivos(prev => prev.map(
+        anexo => anexo.chave === chave ? { ...anexo, legenda: texto } : anexo
+    ));
 
     return (
         <>
@@ -220,17 +266,54 @@ const DiarioAnexos = ({ arquivos, setArquivos, disabled }) => {
                     aria-label="Fotos ou PDFs do celular" hidden disabled={disabled} onChange={adicionarArquivos} />
             </div>
             {arquivos.length > 0 && (
-                <ul style={{ display: 'grid', gap: '8px', listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
-                    {arquivos.map((arquivo, index) => (
-                        <li key={index} style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            gap: '8px', padding: '8px 12px', borderRadius: '4px',
+                <ul style={{ display: 'grid', gap: '10px', listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
+                    {arquivos.map((anexo) => (
+                        <li key={anexo.chave} style={{
+                            display: 'flex', alignItems: 'flex-start', gap: '12px',
+                            padding: '10px', borderRadius: 'var(--radius-md)',
                             background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)'
                         }}>
-                            <span style={{ overflowWrap: 'anywhere' }}>{arquivo.name}</span>
+                            {anexo.preview ? (
+                                <img src={anexo.preview} alt={`Prévia de ${anexo.file.name}`}
+                                    style={{
+                                        width: '96px', height: '96px', objectFit: 'cover',
+                                        borderRadius: 'var(--radius-md)', flexShrink: 0,
+                                        border: '1px solid var(--border-subtle)'
+                                    }} />
+                            ) : (
+                                <div style={{
+                                    width: '96px', height: '96px', flexShrink: 0,
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    borderRadius: 'var(--radius-md)', background: 'var(--surface-muted)'
+                                }}>
+                                    <i className="ti ti-file-type-pdf" aria-hidden="true"
+                                        style={{ fontSize: '32px', color: 'var(--status-danger)' }} />
+                                </div>
+                            )}
+                            <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: '6px' }}>
+                                <span style={{
+                                    overflowWrap: 'anywhere', fontSize: 'var(--text-sm)',
+                                    color: 'var(--text-secondary)'
+                                }}>{anexo.file.name}</span>
+                                <input
+                                    type="text"
+                                    value={anexo.legenda}
+                                    maxLength={MAX_COMENTARIO_FOTO}
+                                    disabled={disabled}
+                                    aria-label={`Comentário de ${anexo.file.name}`}
+                                    placeholder="Comentário desta foto (sai no PDF)"
+                                    onChange={(e) => escreverComentario(anexo.chave, e.target.value)}
+                                    style={{
+                                        width: '100%', padding: '8px 10px', boxSizing: 'border-box',
+                                        border: '1px solid var(--border-subtle)',
+                                        borderRadius: 'var(--radius-md)', fontSize: 'var(--text-sm)',
+                                        background: 'var(--surface-card)', color: 'var(--text-primary)'
+                                    }}
+                                />
+                            </div>
                             <button type="button" className="m-btn-cancel" disabled={disabled}
-                                aria-label={`Remover ${arquivo.name}`}
-                                onClick={() => setArquivos(prev => prev.filter((_, i) => i !== index))}>
+                                aria-label={`Remover ${anexo.file.name}`}
+                                onClick={() => remover(anexo.chave)}>
                                 Remover
                             </button>
                         </li>
@@ -241,9 +324,10 @@ const DiarioAnexos = ({ arquivos, setArquivos, disabled }) => {
     );
 };
 
-const enviarAnexos = async (entradaId, arquivos) => {
+const enviarAnexos = async (entradaId, anexos) => {
     const pendentes = [];
-    for (const arquivo of arquivos) {
+    for (const anexo of anexos) {
+        const arquivo = anexo.file;
         try {
             const [comprimido] = await compressImages([arquivo], {
                 maxWidth: 1920, maxHeight: 1920, quality: 0.8
@@ -252,11 +336,16 @@ const enviarAnexos = async (entradaId, arquivos) => {
             if (!base64) throw new Error('Arquivo vazio ou ilegível');
             const response = await fetchWithAuth(`${API_URL}/diario/${entradaId}/imagens`, {
                 method: 'POST',
-                body: JSON.stringify({ nome: comprimido.nome, base64, legenda: '' })
+                body: JSON.stringify({
+                    nome: comprimido.nome,
+                    base64,
+                    legenda: (anexo.legenda || '').trim()
+                })
             });
             if (!response.ok) throw new Error('Erro ao enviar arquivo');
+            soltarPreview(anexo.preview);
         } catch (err) {
-            pendentes.push(arquivo);
+            pendentes.push(anexo);
             logger.error('Erro ao enviar anexo do diário:', arquivo.name, err);
         }
     }
@@ -884,37 +973,82 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
         }
     };
 
-    const handleGerarRelatorio = async () => {
+    // Qual PDF está sendo gerado: a data do dia, ou 'tudo'. Montar o relatório
+    // leva alguns segundos com muitas fotos, e sem este aviso a pessoa clica
+    // de novo achando que não pegou.
+    const [gerandoPdf, setGerandoPdf] = useState(null);
+
+    const handleGerarRelatorio = async (dia) => {
+        const alvo = dia || filtroData || 'tudo';
+        if (gerandoPdf) return;
+        setGerandoPdf(alvo);
         try {
             let url = `${API_URL}/obras/${obraData.id}/diario/relatorio`;
-            
-            if (filtroData) {
-                url += `?data_inicio=${filtroData}&data_fim=${filtroData}`;
+
+            const data = dia || filtroData;
+            if (data) {
+                url += `?data_inicio=${data}&data_fim=${data}`;
             }
 
-            const response = await fetchWithAuth(url);
-            
+            // Teto no cliente abaixo dos 120 s em que o gunicorn mata o worker:
+            // assim a pessoa recebe uma frase explicando, em vez de a conexão
+            // cair sozinha e virar "sem conexão com o servidor".
+            const response = await fetchWithAuthTimeout(url, {}, 90000);
+
             if (!response.ok) {
                 throw new Error('Erro ao gerar relatório');
             }
 
             const blob = await response.blob();
             const downloadUrl = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = downloadUrl;
-            a.download = `diario_${obraData.nome || 'obra'}_${new Date().toISOString().split('T')[0]}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(downloadUrl);
-            document.body.removeChild(a);
+            const nomeArquivo = `diario_${obraData.nome || 'obra'}_${data || new Date().toISOString().split('T')[0]}.pdf`;
+
+            // Abrir é o que se espera de um relatório; o download fica como
+            // reserva para quando a aba é bloqueada (popup blocker, WebView).
+            const aba = window.open(downloadUrl, '_blank');
+            if (!aba) {
+                const a = document.createElement('a');
+                a.href = downloadUrl;
+                a.download = nomeArquivo;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+
+            // Revogar na hora fecharia a aba que acabou de abrir.
+            setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 60000);
         } catch (err) {
-            notify.error('Erro ao gerar relatório: ' + err.message);
+            if (err.name === 'AbortError') {
+                notify.error('O relatório demorou demais para ficar pronto. '
+                    + 'Gere o PDF de um dia por vez.');
+            } else {
+                notify.error('Erro ao gerar relatório: ' + err.message);
+            }
+        } finally {
+            setGerandoPdf(null);
         }
     };
 
-    const entradasFiltradas = filtroData
-        ? (Array.isArray(entradas) ? entradas : []).filter(e => e.data === filtroData)
-        : (Array.isArray(entradas) ? entradas : []);
+    // Um cartão por dia, não por atividade. O diário é do dia: as atividades
+    // ("assoalho da piscina", "ferragem da rampa") são o que entra dentro dele,
+    // e o relatório que sai é o do dia inteiro.
+    const dias = useMemo(() => {
+        const lista = Array.isArray(entradas) ? entradas : [];
+        const porData = new Map();
+        for (const entrada of lista) {
+            if (filtroData && entrada.data !== filtroData) continue;
+            const data = entrada.data || '';
+            if (!porData.has(data)) porData.set(data, []);
+            porData.get(data).push(entrada);
+        }
+        return [...porData.entries()]
+            .sort(([a], [b]) => b.localeCompare(a))
+            .map(([data, atividades]) => ({
+                data,
+                atividades,
+                fotos: atividades.reduce((total, e) => total + (e.fotos?.length || 0), 0)
+            }));
+    }, [entradas, filtroData]);
 
     // Verificar se obra existe antes de renderizar
     if (!obraData?.id) {
@@ -986,8 +1120,10 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
                             Limpar
                         </button>
                     )}
-                    <button onClick={handleGerarRelatorio} className="m-btn-secondary">
-                        <i className="ti ti-file-text" aria-hidden="true" /> Gerar PDF
+                    <button onClick={() => handleGerarRelatorio()} className="m-btn-secondary"
+                        disabled={!!gerandoPdf}>
+                        <i className="ti ti-file-text" aria-hidden="true" />
+                        {gerandoPdf ? ' Gerando PDF...' : (filtroData ? ' PDF do dia' : ' PDF de tudo')}
                     </button>
                 </div>
             </div>
@@ -995,51 +1131,100 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
             {/* Lista de Entradas */}
             {isLoading ? (
                 <p style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>Carregando...</p>
-            ) : entradasFiltradas.length === 0 ? (
+            ) : dias.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)', background: 'var(--surface-subtle)', borderRadius: 'var(--radius-md)' }}>
                     <i className="ti ti-notes" aria-hidden="true" style={{ fontSize: '32px', display: 'block', marginBottom: '8px' }} />
                     <p style={{ margin: 0 }}>Nenhuma entrada encontrada.</p>
                     <p style={{ margin: '4px 0 0 0', fontSize: 'var(--text-sm)' }}>Clique em "Nova Entrada" para começar.</p>
                 </div>
             ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    {entradasFiltradas.map(entrada => (
-                        <div
-                            key={entrada.id}
-                            onClick={() => { setEntradaSelecionada(entrada); setIsDetalhesModalOpen(true); }}
-                            style={{
-                                padding: '14px 16px', background: 'var(--surface-subtle)', borderRadius: 'var(--radius-md)',
-                                cursor: 'pointer', border: '1px solid var(--border-subtle)', transition: 'background var(--transition-fast)'
-                            }}
-                        >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                <div>
-                                    <h4 style={{ margin: '0 0 4px 0', color: 'var(--text-primary)', fontSize: 'var(--text-md)' }}>
-                                        {entrada.titulo || `Entrada de ${formatDate(entrada.data)}`}
-                                    </h4>
-                                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
-                                        <i className="ti ti-calendar" aria-hidden="true" style={{ marginRight: '4px' }} />
-                                        {formatDate(entrada.data)}
-                                        {entrada.clima && ` • ${entrada.clima}`}
-                                        {entrada.temperatura && ` • ${entrada.temperatura}°C`}
-                                    </p>
-                                </div>
-                                {entrada.fotos && entrada.fotos.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    {dias.map(dia => (
+                        <section key={dia.data || 'sem-data'} style={{
+                            border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)',
+                            overflow: 'hidden', background: 'var(--surface-card)'
+                        }}>
+                            {/* Clicar no dia abre o relatório daquele dia. */}
+                            <button
+                                type="button"
+                                onClick={() => handleGerarRelatorio(dia.data)}
+                                disabled={!!gerandoPdf}
+                                aria-label={`Abrir PDF do diário de ${formatDate(dia.data)}`}
+                                style={{
+                                    width: '100%', display: 'flex', alignItems: 'center', gap: '12px',
+                                    flexWrap: 'wrap', justifyContent: 'space-between', textAlign: 'left',
+                                    padding: '14px 16px', border: 'none', cursor: gerandoPdf ? 'progress' : 'pointer',
+                                    background: 'var(--surface-subtle)', color: 'var(--text-primary)',
+                                    fontFamily: 'inherit', fontSize: 'var(--text-md)'
+                                }}
+                            >
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                                    <i className="ti ti-calendar" aria-hidden="true" />
+                                    {formatDate(dia.data)}
+                                </span>
+                                <span style={{
+                                    display: 'flex', alignItems: 'center', gap: '10px',
+                                    color: 'var(--text-muted)', fontSize: 'var(--text-sm)'
+                                }}>
+                                    <span>{dia.atividades.length} atividade{dia.atividades.length > 1 ? 's' : ''}</span>
+                                    {dia.fotos > 0 && (
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                            <i className="ti ti-camera" aria-hidden="true" /> {dia.fotos}
+                                        </span>
+                                    )}
                                     <span style={{
-                                        background: 'var(--status-info-bg)', color: 'var(--status-info)', padding: '3px 8px',
-                                        borderRadius: 'var(--radius-full)', fontSize: 'var(--text-xs)', fontWeight: 600,
-                                        display: 'inline-flex', alignItems: 'center', gap: '3px'
+                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                        color: 'var(--status-info)', fontWeight: 600
                                     }}>
-                                        <i className="ti ti-camera" aria-hidden="true" /> {entrada.fotos.length}
+                                        <i className="ti ti-file-text" aria-hidden="true" />
+                                        {gerandoPdf === dia.data ? 'Gerando PDF...' : 'Abrir PDF do dia'}
                                     </span>
-                                )}
+                                </span>
+                            </button>
+
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                {dia.atividades.map(entrada => (
+                                    <div
+                                        key={entrada.id}
+                                        onClick={() => { setEntradaSelecionada(entrada); setIsDetalhesModalOpen(true); }}
+                                        style={{
+                                            padding: '12px 16px', cursor: 'pointer',
+                                            borderTop: '1px solid var(--border-subtle)',
+                                            transition: 'background var(--transition-fast)'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                                            <div style={{ minWidth: 0 }}>
+                                                <h4 style={{ margin: '0 0 2px 0', color: 'var(--text-primary)', fontSize: 'var(--text-md)' }}>
+                                                    {entrada.titulo || `Entrada de ${formatDate(entrada.data)}`}
+                                                </h4>
+                                                {(entrada.clima || entrada.temperatura) && (
+                                                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+                                                        {entrada.clima}
+                                                        {entrada.clima && entrada.temperatura && ' • '}
+                                                        {entrada.temperatura}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            {entrada.fotos && entrada.fotos.length > 0 && (
+                                                <span style={{
+                                                    background: 'var(--status-info-bg)', color: 'var(--status-info)', padding: '3px 8px',
+                                                    borderRadius: 'var(--radius-full)', fontSize: 'var(--text-xs)', fontWeight: 600,
+                                                    display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0
+                                                }}>
+                                                    <i className="ti ti-camera" aria-hidden="true" /> {entrada.fotos.length}
+                                                </span>
+                                            )}
+                                        </div>
+                                        {entrada.descricao && (
+                                            <p style={{ margin: '6px 0 0 0', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {entrada.descricao.substring(0, 150)}{entrada.descricao.length > 150 && '...'}
+                                            </p>
+                                        )}
+                                    </div>
+                                ))}
                             </div>
-                            {entrada.descricao && (
-                                <p style={{ margin: '8px 0 0 0', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {entrada.descricao.substring(0, 150)}{entrada.descricao.length > 150 && '...'}
-                                </p>
-                            )}
-                        </div>
+                        </section>
                     ))}
                 </div>
             )}
