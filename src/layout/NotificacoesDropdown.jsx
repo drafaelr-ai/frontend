@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isNativePushAvailable } from '../pwa/nativePush';
 import { API_URL } from '../config';
 import { fetchWithAuth } from '../auth/fetchWithAuth';
 import { setToken as storeToken } from '../auth/tokenStorage';
@@ -42,6 +43,32 @@ const NotificacoesDropdown = ({ user, triggerIcon }) => {
     const [tgBusy, setTgBusy] = useState(false);
     const [tgErro, setTgErro] = useState(null);
     const [tgPrefsOpen, setTgPrefsOpen] = useState(false);
+    // Diagnóstico do push nativo: null = ainda não testado nesta sessão.
+    const [pushBusy, setPushBusy] = useState(false);
+    const [pushResultado, setPushResultado] = useState(null);
+
+    // Por que existe: quando o aviso não chega ao celular, a causa está numa
+    // de duas pontas — o servidor sem a chave do Firebase, ou o aparelho que
+    // nunca se registrou. Sem isto, descobrir qual delas exigia token na mão
+    // e curl. O teste só alcança os aparelhos de quem aperta.
+    const testarPush = async () => {
+        setPushBusy(true);
+        setPushResultado(null);
+        try {
+            const response = await fetchWithAuth(`${API_URL}/notificacoes/push/teste`, {
+                method: 'POST'
+            });
+            const dados = await response.json();
+            setPushResultado(response.ok && dados
+                ? dados
+                : { ok: false, detalhe: 'Não foi possível falar com o servidor agora.' });
+        } catch (err) {
+            logger.error('Erro ao testar o push nativo:', err);
+            setPushResultado({ ok: false, detalhe: 'Não foi possível falar com o servidor agora.' });
+        } finally {
+            setPushBusy(false);
+        }
+    };
 
     const fetchTelegram = async () => {
         try {
@@ -367,6 +394,27 @@ const NotificacoesDropdown = ({ user, triggerIcon }) => {
                                 })
                             )}
                         </div>
+
+                        {isNativePushAvailable() && (
+                            <div className="nd-telegram nd-push">
+                                <div className="nd-telegram-row">
+                                    <i className="ti ti-device-mobile-message" aria-hidden="true"></i>
+                                    <span className="nd-telegram-txt">
+                                        Avisos neste celular
+                                    </span>
+                                    <button className="nd-action-btn" onClick={testarPush} disabled={pushBusy}>
+                                        {pushBusy ? 'Enviando…' : 'Testar notificação'}
+                                    </button>
+                                </div>
+                                {pushResultado && (
+                                    <div className={`nd-push-resultado ${pushResultado.ok ? 'ok' : 'falha'}`}>
+                                        <i className={`ti ${pushResultado.ok ? 'ti-circle-check' : 'ti-alert-circle'}`}
+                                            aria-hidden="true"></i>
+                                        <span>{pushResultado.detalhe}</span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {tg?.configurado && (
                             <div className="nd-telegram">
