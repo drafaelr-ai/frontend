@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { compressImages } from '../utils/imageCompression';
 import { API_URL } from '../config';
 import { notify, confirmDialog } from '../utils/notify';
@@ -1204,6 +1204,17 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
     const [isDetalhesModalOpen, setIsDetalhesModalOpen] = useState(false);
     const [entradaSelecionada, setEntradaSelecionada] = useState(null);
     const [filtroData, setFiltroData] = useState('');
+    const [diasRecolhidos, setDiasRecolhidos] = useState(() => new Set());
+    const diarioId = useId();
+
+    const alternarDia = (chave) => {
+        setDiasRecolhidos(anteriores => {
+            const atualizados = new Set(anteriores);
+            if (atualizados.has(chave)) atualizados.delete(chave);
+            else atualizados.add(chave);
+            return atualizados;
+        });
+    };
 
     const carregarEntradas = async () => {
         // Verificar se obra existe antes de carregar
@@ -1450,115 +1461,138 @@ const DiarioObras = ({ obra, obraId, obraNome, onClose, embedded }) => {
                 </div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                    {dias.map(dia => (
-                        <section key={dia.data || 'sem-data'} style={{
-                            border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)',
-                            overflow: 'hidden', background: 'var(--surface-card)'
-                        }}>
-                            {/* Clicar no dia abre o relatório daquele dia. */}
-                            <button
-                                type="button"
-                                onClick={() => handleGerarRelatorio(dia.data)}
-                                disabled={!!gerandoPdf}
-                                aria-label={`Abrir PDF do diário de ${formatDate(dia.data)}`}
-                                style={{
-                                    width: '100%', display: 'flex', alignItems: 'center', gap: '12px',
-                                    flexWrap: 'wrap', justifyContent: 'space-between', textAlign: 'left',
-                                    padding: '14px 16px', border: 'none', cursor: gerandoPdf ? 'progress' : 'pointer',
-                                    background: 'var(--surface-subtle)', color: 'var(--text-primary)',
-                                    fontFamily: 'inherit', fontSize: 'var(--text-md)'
-                                }}
-                            >
-                                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
-                                    <i className="ti ti-calendar" aria-hidden="true" />
-                                    {formatDate(dia.data)}
-                                </span>
-                                <span style={{
-                                    display: 'flex', alignItems: 'center', gap: '10px',
-                                    color: 'var(--text-muted)', fontSize: 'var(--text-sm)'
+                    {dias.map(dia => {
+                        const chave = `${obraData.id}-${dia.data || 'sem-data'}`;
+                        const painelId = `${diarioId}-${chave}`;
+                        const expandido = !diasRecolhidos.has(chave);
+                        return (
+                            <section key={chave} style={{
+                                border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)',
+                                overflow: 'hidden', background: 'var(--surface-card)'
+                            }}>
+                                <div style={{
+                                    display: 'flex', alignItems: 'center', flexWrap: 'wrap',
+                                    background: 'var(--surface-subtle)'
                                 }}>
-                                    <span>{dia.atividades.length} atividade{dia.atividades.length > 1 ? 's' : ''}</span>
-                                    {dia.fotos > 0 && (
-                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                            <i className="ti ti-camera" aria-hidden="true" /> {dia.fotos}
-                                        </span>
-                                    )}
-                                    <span style={{
-                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                        color: 'var(--status-info)', fontWeight: 600
-                                    }}>
-                                        <i className="ti ti-file-text" aria-hidden="true" />
-                                        {gerandoPdf === dia.data ? 'Gerando PDF...' : 'Abrir PDF do dia'}
-                                    </span>
-                                </span>
-                            </button>
-
-                            {dia.descricao && (
-                                <p style={{
-                                    margin: 0, padding: '10px 16px 0',
-                                    color: 'var(--text-secondary)', fontSize: 'var(--text-sm)'
-                                }}>
-                                    {dia.descricao}
-                                </p>
-                            )}
-
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                {dia.atividades.map(entrada => (
-                                    <div
-                                        key={entrada.id}
-                                        onClick={() => { setEntradaSelecionada(entrada); setIsDetalhesModalOpen(true); }}
+                                    <button
+                                        type="button"
+                                        onClick={() => alternarDia(chave)}
+                                        aria-expanded={expandido}
+                                        aria-controls={painelId}
                                         style={{
-                                            padding: '12px 16px', cursor: 'pointer',
-                                            borderTop: '1px solid var(--border-subtle)',
-                                            transition: 'background var(--transition-fast)'
+                                            flex: '1 1 230px', display: 'flex', alignItems: 'center', gap: '12px',
+                                            flexWrap: 'wrap', justifyContent: 'space-between', textAlign: 'left',
+                                            padding: '14px 16px', border: 'none', cursor: 'pointer',
+                                            background: 'transparent', color: 'var(--text-primary)',
+                                            fontFamily: 'inherit', fontSize: 'var(--text-md)'
                                         }}
                                     >
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                                            <div style={{ minWidth: 0 }}>
-                                                <h4 style={{ margin: '0 0 2px 0', color: 'var(--text-primary)', fontSize: 'var(--text-md)' }}>
-                                                    {entrada.titulo || `Entrada de ${formatDate(entrada.data)}`}
-                                                </h4>
-                                                {entrada.responsavel && (
-                                                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
-                                                        <i className="ti ti-user" aria-hidden="true" /> {entrada.responsavel}
-                                                    </p>
-                                                )}
-                                                {(entrada.clima || entrada.temperatura) && (
-                                                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
-                                                        {entrada.clima}
-                                                        {entrada.clima && entrada.temperatura && ' • '}
-                                                        {entrada.temperatura}
-                                                    </p>
-                                                )}
-                                            </div>
-                                            {entrada.fotos && entrada.fotos.length > 0 && (
-                                                <span style={{
-                                                    background: 'var(--status-info-bg)', color: 'var(--status-info)', padding: '3px 8px',
-                                                    borderRadius: 'var(--radius-full)', fontSize: 'var(--text-xs)', fontWeight: 600,
-                                                    display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0
-                                                }}>
-                                                    <i className="ti ti-camera" aria-hidden="true" /> {entrada.fotos.length}
+                                        <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                                            <i className={`ti ti-chevron-${expandido ? 'down' : 'right'}`} aria-hidden="true" />
+                                            <i className="ti ti-calendar" aria-hidden="true" />
+                                            {dia.data ? formatDate(dia.data) : 'Sem data'}
+                                        </span>
+                                        <span style={{
+                                            display: 'flex', alignItems: 'center', gap: '10px',
+                                            color: 'var(--text-muted)', fontSize: 'var(--text-sm)'
+                                        }}>
+                                            <span>{dia.atividades.length} atividade{dia.atividades.length > 1 ? 's' : ''}</span>
+                                            {dia.fotos > 0 && (
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                                    <i className="ti ti-camera" aria-hidden="true" /> {dia.fotos}
                                                 </span>
                                             )}
-                                        </div>
-                                        {(() => {
-                                            // Observação é da atividade. A descrição só reaparece
-                                            // aqui quando difere da do dia — entradas antigas, de
-                                            // antes do formulário por dia, têm uma em cada.
-                                            const resumo = (entrada.observacoes || '').trim()
-                                                || (entrada.descricao !== dia.descricao ? entrada.descricao : '');
-                                            if (!resumo) return null;
-                                            return (
-                                                <p style={{ margin: '6px 0 0 0', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                    {resumo.substring(0, 150)}{resumo.length > 150 && '...'}
-                                                </p>
-                                            );
-                                        })()}
+                                        </span>
+                                    </button>
+                                    {dia.data && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleGerarRelatorio(dia.data)}
+                                            disabled={!!gerandoPdf}
+                                            aria-label={`Abrir PDF do diário de ${formatDate(dia.data)}`}
+                                            style={{
+                                                display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                marginLeft: 'auto', padding: '12px 16px', border: 'none',
+                                                cursor: gerandoPdf ? 'progress' : 'pointer', background: 'transparent',
+                                                color: 'var(--status-info)', fontWeight: 600,
+                                                fontFamily: 'inherit', fontSize: 'var(--text-sm)'
+                                            }}
+                                        >
+                                            <i className="ti ti-file-text" aria-hidden="true" />
+                                            {gerandoPdf === dia.data ? 'Gerando PDF...' : 'Abrir PDF do dia'}
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div id={painelId} hidden={!expandido}>
+                                    {dia.descricao && (
+                                        <p style={{
+                                            margin: 0, padding: '10px 16px 0',
+                                            color: 'var(--text-secondary)', fontSize: 'var(--text-sm)'
+                                        }}>
+                                            {dia.descricao}
+                                        </p>
+                                    )}
+
+                                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                        {dia.atividades.map(entrada => (
+                                            <div
+                                                key={entrada.id}
+                                                onClick={() => { setEntradaSelecionada(entrada); setIsDetalhesModalOpen(true); }}
+                                                style={{
+                                                    padding: '12px 16px', cursor: 'pointer',
+                                                    borderTop: '1px solid var(--border-subtle)',
+                                                    transition: 'background var(--transition-fast)'
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                                                    <div style={{ minWidth: 0 }}>
+                                                        <h4 style={{ margin: '0 0 2px 0', color: 'var(--text-primary)', fontSize: 'var(--text-md)' }}>
+                                                            {entrada.titulo || `Entrada de ${formatDate(entrada.data)}`}
+                                                        </h4>
+                                                        {entrada.responsavel && (
+                                                            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+                                                                <i className="ti ti-user" aria-hidden="true" /> {entrada.responsavel}
+                                                            </p>
+                                                        )}
+                                                        {(entrada.clima || entrada.temperatura) && (
+                                                            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+                                                                {entrada.clima}
+                                                                {entrada.clima && entrada.temperatura && ' • '}
+                                                                {entrada.temperatura}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    {entrada.fotos && entrada.fotos.length > 0 && (
+                                                        <span style={{
+                                                            background: 'var(--status-info-bg)', color: 'var(--status-info)', padding: '3px 8px',
+                                                            borderRadius: 'var(--radius-full)', fontSize: 'var(--text-xs)', fontWeight: 600,
+                                                            display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0
+                                                        }}>
+                                                            <i className="ti ti-camera" aria-hidden="true" /> {entrada.fotos.length}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {(() => {
+                                                    // Observação é da atividade. A descrição só reaparece
+                                                    // aqui quando difere da do dia — entradas antigas, de
+                                                    // antes do formulário por dia, têm uma em cada.
+                                                    const resumo = (entrada.observacoes || '').trim()
+                                                        || (entrada.descricao !== dia.descricao ? entrada.descricao : '');
+                                                    if (!resumo) return null;
+                                                    return (
+                                                        <p style={{ margin: '6px 0 0 0', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                            {resumo.substring(0, 150)}{resumo.length > 150 && '...'}
+                                                        </p>
+                                                    );
+                                                })()}
+                                            </div>
+                                        ))}
                                     </div>
-                                ))}
-                            </div>
-                        </section>
-                    ))}
+                                </div>
+                            </section>
+                        );
+                    })}
                 </div>
             )}
 

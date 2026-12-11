@@ -22,12 +22,32 @@ function getGreeting() {
     return 'Boa noite';
 }
 
-const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+function competenciaAtual() {
+    const hoje = new Date();
+    return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+}
 
-function mesAtualLabel() {
-    const d = new Date();
-    return `${MESES[d.getMonth()]} / ${d.getFullYear()}`;
+function valorOuTraco(valor) {
+    return valor == null ? '—' : formatCurrency(valor);
+}
+
+function OperationalRow({ icon, label, value, detail }) {
+    return (
+        <div className="db-operation-row">
+            <i className={`ti ${icon}`} aria-hidden="true" />
+            <dt>{label}</dt>
+            <dd><strong>{value}</strong>{detail && <small>{detail}</small>}</dd>
+        </div>
+    );
+}
+
+function FinancialMetric({ icon, label, value }) {
+    return (
+        <div className="db-financial-metric">
+            <span><i className={`ti ${icon}`} aria-hidden="true" /> {label}</span>
+            <strong>{valorOuTraco(value)}</strong>
+        </div>
+    );
 }
 
 function dataBRcurta(iso) {
@@ -71,18 +91,6 @@ function ultimaAtividadeLabel(historico) {
     return label ? (label === 'Hoje' || label === 'Ontem' ? label.toLowerCase() : `há ${label.replace('d atrás', ' dias')}`.replace('há Hoje', 'hoje')) : '—';
 }
 
-function getObraProgressVariant(pct) {
-    if (pct >= 70) return 'success';
-    if (pct >= 30) return 'info';
-    return 'warning';
-}
-
-function getPctColor(pct) {
-    if (pct >= 90) return 'var(--status-danger)';
-    if (pct >= 70) return 'var(--status-warning)';
-    return 'var(--text-primary)';
-}
-
 function ActivityIcon({ tipo }) {
     const map = {
         lancamento:  <i className="ti ti-cash" aria-hidden="true" />,
@@ -122,6 +130,15 @@ async function navigateToObra(obraId, tipo, descricao, selectModule) {
     window.location.href = `?obra=${obraId}`;
 }
 
+async function carregarDetalhesObras(obras, signal) {
+    const resultados = await Promise.allSettled(obras.map(async obra => {
+        const id = obra.id ?? obra.obra_id;
+        const response = await fetchWithAuth(`${API_URL}/obras/${id}`, { signal });
+        return [id, { detail: response.ok ? await response.json() : null }];
+    }));
+    return Object.fromEntries(resultados.flatMap(r => r.status === 'fulfilled' ? [r.value] : []));
+}
+
 // --- loading skeleton ---
 function LoadingSkeleton() {
     return (
@@ -152,8 +169,10 @@ function LoadingSkeleton() {
 }
 
 // --- main component ---
-export default function Dashboard() {
+export default function Dashboard({ podeAcessarFinanceiro }) {
     const { user, selectModule } = useAuth();
+    const [tela, setTela] = useState(() => window.location.hash === '#obras' ? 'obras' : 'dashboard');
+    const [competencia, setCompetencia] = useState(competenciaAtual);
     const [obras, setObras] = useState([]);
     const [obraDetails, setObraDetails] = useState({});  // { [id]: { detail } }
     const [homeData, setHomeData] = useState(null);      // /home/obras (MO, material, previsão)
@@ -200,10 +219,8 @@ export default function Dashboard() {
         setLoading(true);
         setError(null);
         try {
-            // Fase 1: lista de obras + agregados da home em paralelo
-            const [obrasRes, homeRes, alertasRes] = await Promise.allSettled([
+            const [obrasRes, alertasRes] = await Promise.allSettled([
                 fetchWithAuth(`${API_URL}/obras?incluir_arquivadas=true`),
-                fetchWithAuth(`${API_URL}/home/obras`),
                 fetchWithAuth(`${API_URL}/home/alertas`),
             ]);
             if (obrasRes.status !== 'fulfilled' || !obrasRes.value.ok) {
@@ -215,28 +232,11 @@ export default function Dashboard() {
                 : [];
             setObras(list);
 
-            if (homeRes.status === 'fulfilled' && homeRes.value.ok) {
-                setHomeData(await homeRes.value.json());
-            }
             if (alertasRes.status === 'fulfilled' && alertasRes.value.ok) {
                 setAlertas(await alertasRes.value.json());
             }
 
-            // Fase 2: detalhe por obra ativa (orçamento executado + histórico)
-            const activeObras = list.filter(o => !o.concluida && !o.arquivada);
-            const results = await Promise.allSettled(
-                activeObras.map(async (obra) => {
-                    const id = obra.id ?? obra.obra_id;
-                    const detailRes = await fetchWithAuth(`${API_URL}/obras/${id}`);
-                    const detail = detailRes.ok ? await detailRes.json() : null;
-                    return { id, detail };
-                })
-            );
-            const detailMap = {};
-            results.forEach(r => {
-                if (r.status === 'fulfilled') detailMap[r.value.id] = r.value;
-            });
-            setObraDetails(detailMap);
+            setObraDetails(await carregarDetalhesObras(list.filter(o => !o.concluida && !o.arquivada)));
         } catch (err) {
             setError(err.message);
         } finally {
@@ -245,6 +245,38 @@ export default function Dashboard() {
     }, []);
 
     useEffect(() => { loadData(); }, [loadData]);
+
+    const consultarArquivadas = tela === 'obras' && filtroObras !== 'ativas';
+    useEffect(() => {
+        if (loading || !consultarArquivadas) return;
+        const controller = new AbortController();
+        carregarDetalhesObras(obras.filter(o => o.arquivada), controller.signal).then(detalhes => {
+            if (!controller.signal.aborted) setObraDetails(anteriores => ({ ...anteriores, ...detalhes }));
+        });
+        return () => controller.abort();
+    }, [loading, consultarArquivadas, obras]);
+
+    useEffect(() => {
+        const sincronizarTela = () => setTela(window.location.hash === '#obras' ? 'obras' : 'dashboard');
+        window.addEventListener('hashchange', sincronizarTela);
+        return () => window.removeEventListener('hashchange', sincronizarTela);
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        fetchWithAuth(`${API_URL}/home/obras?competencia=${encodeURIComponent(competencia)}`, {
+            signal: controller.signal,
+        }).then(async response => {
+            const data = response.ok ? await response.json() : null;
+            if (!controller.signal.aborted) setHomeData(data);
+        }).catch(err => {
+            if (!controller.signal.aborted) {
+                setHomeData(null);
+                logger.error('carregar resumo de obras', err);
+            }
+        });
+        return () => controller.abort();
+    }, [competencia, obras]);
 
     // --- agregações ---
     const kpis = useMemo(() => {
@@ -319,39 +351,46 @@ export default function Dashboard() {
         );
     }
 
-    const hk = homeData?.kpis;
-    const operacional = homeData?.operacional;
+    const obrasView = tela === 'obras';
+    const hk = homeData?.competencia === competencia ? homeData.kpis : null;
+    const operacional = hk ? homeData.operacional : null;
     const previsao = hk?.previsao_pagar;
-    const pctOrc = kpis.totalOrcamento > 0 ? (kpis.totalPago / kpis.totalOrcamento) * 100 : 0;
+    const pctOrc = kpis.totalOrcamento > 0 ? (kpis.totalPago / kpis.totalOrcamento) * 100 : null;
 
     return (
-        <div className="db-root">
-            <DashboardHeader />
+        <div className="db-root db-redesign">
+            <DashboardHeader
+                tela={tela}
+                onFinanceiro={podeAcessarFinanceiro ? () => selectModule('financeiro') : undefined}
+            />
+            <main className="db-redesign-content">
             <NovaObraModal
                 isOpen={novaObraOpen}
                 onClose={() => setNovaObraOpen(false)}
                 onSaved={loadData}
             />
-            {/* Hero header — saudação + competência */}
             <div className="db-header">
                 <div className="db-header-left">
-                    <h1>
-                        {getGreeting()}{user?.username ? `, ${user.username.split(' ')[0]}` : ''}
-                        {' '}<i className="ti ti-hand-stop" aria-hidden="true" style={{ color: 'var(--module-obras)' }} />
-                    </h1>
-                    <p>
-                        {kpis.countObrasAtivas} obra{kpis.countObrasAtivas !== 1 ? 's' : ''} ativa{kpis.countObrasAtivas !== 1 ? 's' : ''}
-                        {vencidosQtd > 0 ? ` · ${vencidosQtd} pendência${vencidosQtd !== 1 ? 's' : ''} vencida${vencidosQtd !== 1 ? 's' : ''}` : ''}
-                    </p>
+                    <h1>{obrasView ? 'Visão geral das obras' :
+                        `${getGreeting()}${user?.username ? `, ${user.username.split(' ')[0]}` : ''}`}</h1>
+                    <p>{obrasView
+                        ? `${kpis.countObrasAtivas} obra${kpis.countObrasAtivas === 1 ? ' ativa' : 's ativas'}`
+                        : 'Visão geral das operações'}</p>
                 </div>
                 <div className="db-header-actions">
-                    <div className="db-period-toggle">
-                        <span className="db-period-btn active" style={{ cursor: 'default' }}>
-                            <i className="ti ti-calendar" aria-hidden="true" style={{ marginRight: 4 }} />
-                            {mesAtualLabel()}
-                        </span>
-                    </div>
-                    {podeCadastrarObra && (
+                    <input
+                        type="month"
+                        aria-label="Mês de referência"
+                        value={competencia}
+                        onChange={event => {
+                            if (event.target.value) {
+                                setCompetencia(event.target.value);
+                                setPrevisaoListOpen(false);
+                            }
+                        }}
+                    />
+                    {!obrasView && <a href="#obras" className="db-new-obra-btn">Ver obras <i className="ti ti-arrow-right" aria-hidden="true" /></a>}
+                    {obrasView && podeCadastrarObra && (
                         <button className="db-new-obra-btn" onClick={() => setNovaObraOpen(true)}>
                             <i className="ti ti-plus" aria-hidden="true" /> Nova obra
                         </button>
@@ -359,82 +398,45 @@ export default function Dashboard() {
                 </div>
             </div>
 
-            {/* KPI cards */}
-            <div className="db-kpi-grid db-kpi-grid--5">
-                <StatCard
-                    label="Mão de obra (total)"
-                    value={formatCurrency(hk?.mo_total ?? 0)}
-                    icon={<i className="ti ti-users" aria-hidden="true" />}
-                />
-                <StatCard
-                    label="Material (total)"
-                    value={formatCurrency(hk?.material_total ?? 0)}
-                    icon={<i className="ti ti-wall" aria-hidden="true" />}
-                />
-                <StatCard
-                    label="Saídas no Mês"
-                    value={formatCurrency(hk?.saidas_mes ?? 0)}
-                    icon={<i className="ti ti-trending-down" aria-hidden="true" />}
-                />
-                <StatCard
-                    label="Orçamento executado"
-                    value={`${pctOrc.toFixed(0)}%`}
-                    icon={<i className="ti ti-chart-pie" aria-hidden="true" />}
-                    trend={{ direction: 'none', value: `de ${formatCurrency(kpis.totalOrcamento)}` }}
-                />
-                <div
-                    className={`db-kpi-previsao${(previsao?.qtd ?? 0) > 0 ? ' db-kpi-previsao--clickable' : ''}`}
-                    onClick={() => (previsao?.qtd ?? 0) > 0 && setPrevisaoListOpen(v => !v)}
-                >
-                    <div className="db-kpi-previsao-label">
-                        <i className="ti ti-calendar-due" aria-hidden="true" /> Previsão a pagar (mês)
-                        {(previsao?.qtd ?? 0) > 0 && (
-                            <i className={`ti ti-chevron-${previsaoListOpen ? 'up' : 'down'} db-kpi-previsao-chevron`} aria-hidden="true" />
+            <div className="db-financial-overview">
+                <section className="db-budget">
+                    <h2><i className="ti ti-coins" aria-hidden="true" /> Orçamento executado</h2>
+                    <strong>{pctOrc == null ? '—' : `${pctOrc.toFixed(0)}%`}</strong>
+                    <p>de {formatCurrency(kpis.totalOrcamento)}</p>
+                    {pctOrc > 100 ? (
+                        <div className="db-budget-overrun" style={{ '--budget-limit': `${10000 / pctOrc}%` }}>
+                            <span className="db-budget-limit">100%</span>
+                            <span className="db-budget-excess">+{Math.round(pctOrc - 100)} p.p.</span>
+                        </div>
+                    ) : pctOrc != null && (
+                        <ProgressBar current={kpis.totalPago} total={kpis.totalOrcamento}
+                            showLabels={false} variant="warning" height={10} />
+                    )}
+                </section>
+                <div className="db-financial-metrics">
+                    <FinancialMetric label="Saídas no mês" value={hk?.saidas_mes} icon="ti-arrows-diagonal" />
+                    <button type="button" className="db-kpi-previsao"
+                        disabled={!previsao?.qtd} aria-expanded={previsaoListOpen}
+                        onClick={() => setPrevisaoListOpen(v => !v)}>
+                        <span className="db-kpi-previsao-label">
+                            <i className="ti ti-calendar-due" aria-hidden="true" /> A pagar no mês
+                            {!!previsao?.qtd && <i className={`ti ti-chevron-${previsaoListOpen ? 'up' : 'down'}`} aria-hidden="true" />}
+                        </span>
+                        <span className="db-kpi-previsao-value num">{valorOuTraco(previsao?.total)}</span>
+                        {previsao && (
+                            <span className="db-kpi-previsao-sub">
+                                {previsao.qtd} título{previsao.qtd === 1 ? '' : 's'} até {dataBRcurta(previsao.ate)}
+                            </span>
                         )}
-                    </div>
-                    <div className="db-kpi-previsao-value num">
-                        {formatCurrency(previsao?.total ?? 0)}
-                    </div>
-                    <div className="db-kpi-previsao-sub">
-                        {previsao?.qtd ?? 0} título{(previsao?.qtd ?? 0) !== 1 ? 's' : ''} até {dataBRcurta(previsao?.ate)}
-                    </div>
+                    </button>
+                    {obrasView && (
+                        <>
+                            <FinancialMetric label="Mão de obra" value={hk?.mo_total} icon="ti-users" />
+                            <FinancialMetric label="Material" value={hk?.material_total} icon="ti-wall" />
+                        </>
+                    )}
                 </div>
             </div>
-
-            {operacional?.disponivel && (
-                <section className="db-operational-summary" aria-label="Resumo operacional">
-                    <div className="db-section-header">
-                        <h2 className="db-section-title">Resumo operacional</h2>
-                        <span className="db-section-subtitle">Obras, equipamentos e almoxarifado</span>
-                    </div>
-                    <div className="db-kpi-grid db-kpi-grid--4">
-                        <StatCard
-                            label="Valor das obras"
-                            value={formatCurrency(kpis.totalOrcamento)}
-                            icon={<i className="ti ti-building" aria-hidden="true" />}
-                            trend={{ direction: 'none', value: `${kpis.countObrasAtivas} obra(s) ativa(s)` }}
-                        />
-                        <StatCard
-                            label="Equipamentos em estoque"
-                            value={formatCurrency(operacional.valor_equipamentos)}
-                            icon={<i className="ti ti-forklift" aria-hidden="true" />}
-                            trend={{ direction: 'none', value: `${operacional.equipamentos_estoque || 0} unidade(s) disponivel(is)` }}
-                        />
-                        <StatCard
-                            label="Locacoes mensais"
-                            value={formatCurrency(operacional.valor_locacao_mensal)}
-                            icon={<i className="ti ti-building-warehouse" aria-hidden="true" />}
-                            trend={{ direction: 'none', value: `${operacional.locacoes_ativas || 0} locado(s) · ${formatCurrency(operacional.locacoes_financeiro_pendente)} a pagar` }}
-                        />
-                        <StatCard
-                            label="Estoque disponivel"
-                            value={formatCurrency(operacional.valor_estoque)}
-                            icon={<i className="ti ti-packages" aria-hidden="true" />}
-                            trend={{ direction: 'none', value: `${operacional.quantidade_estoque || 0} un. em ${operacional.itens_com_estoque || 0} item(ns)` }}
-                        />
-                    </div>
-                </section>
-            )}
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: detalhamentoOpen ? 0 : 20, flexWrap: 'wrap', gap: 8 }}>
                 <button className="db-section-link" onClick={() => setDetalhamentoOpen(v => !v)}>
@@ -552,8 +554,8 @@ export default function Dashboard() {
                 </div>
             )}
 
-            <div className="db-main-cols">
-                <div>
+            {obrasView ? (
+                <div className="db-works">
                     {/* Obras */}
                     <div className="db-section">
                         <div className="db-filtro-obras">
@@ -598,7 +600,7 @@ export default function Dashboard() {
                                     const h = homePorObra[id];
                                     const sumarios = d?.detail?.sumarios;
                                     const orcTotal = sumarios?.orcamento_total ?? 0;
-                                    const pago = sumarios?.valores_pagos ?? 0;
+                                    const pago = sumarios?.valores_pagos ?? null;
                                     const pct = orcTotal > 0 ? (pago / orcTotal) * 100 : 0;
                                     const vencidos = h?.vencidos_qtd ?? 0;
 
@@ -659,41 +661,28 @@ export default function Dashboard() {
                                             {obra.cliente && (
                                                 <div className="db-obra-tile-client">{obra.cliente}</div>
                                             )}
-                                            {orcTotal > 0 && (
-                                                <>
-                                                    <div className="db-obra-progress-row">
-                                                        <span>Pago {formatCurrency(pago)} de {formatCurrency(orcTotal)}</span>
-                                                        <span style={{ color: getPctColor(pct), fontWeight: 700 }}>{pct.toFixed(0)}%</span>
-                                                    </div>
-                                                    <ProgressBar
-                                                        current={pago}
-                                                        total={orcTotal}
-                                                        showLabels={false}
-                                                        variant={getObraProgressVariant(pct)}
-                                                        height={4}
-                                                    />
-                                                </>
-                                            )}
                                             <div className="db-obra-stats-row">
                                                 <div className="db-obra-stat">
-                                                    <span className="db-obra-stat-label">Mão de obra (total)</span>
-                                                    <span className="db-obra-stat-value">{formatCurrency(h?.mo_total ?? 0)}</span>
-                                                </div>
-                                                <div className="db-obra-stat">
-                                                    <span className="db-obra-stat-label">Material (total)</span>
-                                                    <span className="db-obra-stat-value">{formatCurrency(h?.material_total ?? 0)}</span>
-                                                </div>
-                                                <div className="db-obra-stat">
-                                                    <span className="db-obra-stat-label">Última atividade</span>
-                                                    <span className="db-obra-stat-value">
-                                                        {ultimaAtividadeLabel(d?.detail?.historico_unificado)}
+                                                    <span className="db-obra-stat-label">Orçamento executado</span>
+                                                    <span className={`db-obra-stat-value${pct > 100 ? ' db-over-budget' : ''}`}>
+                                                        {orcTotal > 0 && pago != null ? `${pct.toFixed(0)}%` : '—'}
                                                     </span>
+                                                    {orcTotal > 0 && <small>Previsto {formatCurrency(orcTotal)}</small>}
+                                                </div>
+                                                <div className="db-obra-stat">
+                                                    <span className="db-obra-stat-label">Total já pago</span>
+                                                    <span className="db-obra-stat-value">{valorOuTraco(pago)}</span>
                                                 </div>
                                             </div>
-                                            <a className="extrato-atalho" href={`?obra=${id}&page=extrato&modulo=obras`}
-                                                aria-label={`Extrato de ${obra.nome}`} onClick={event => event.stopPropagation()}>
-                                                <i className="ti ti-list-details" aria-hidden="true" /> Extrato
-                                            </a>
+                                            <ProgressBar current={pago ?? 0} total={orcTotal} showLabels={false}
+                                                variant={pct > 100 ? 'danger' : 'success'} height={6} />
+                                            <div className="db-obra-footer">
+                                                <span>Última atividade: {ultimaAtividadeLabel(d?.detail?.historico_unificado)}</span>
+                                                <a className="extrato-atalho" href={`?obra=${id}&page=extrato&modulo=obras`}
+                                                    aria-label={`Extrato de ${obra.nome}`} onClick={event => event.stopPropagation()}>
+                                                    <i className="ti ti-list-details" aria-hidden="true" /> Extrato
+                                                </a>
+                                            </div>
                                         </div>
                                     );
                                 })}
@@ -702,10 +691,36 @@ export default function Dashboard() {
                     </div>
                 </div>
 
-                {/* Activity feed (coluna lateral no desktop) */}
+            ) : (
+                <div className="db-main-cols">
+                    <section className="db-section db-operational-summary" aria-labelledby="db-operational-title">
+                        <div className="db-section-header">
+                            <h2 className="db-section-title" id="db-operational-title">
+                                <i className="ti ti-chart-bar" aria-hidden="true" /> Resumo operacional
+                            </h2>
+                        </div>
+                        <dl className="db-operation-list">
+                            <OperationalRow icon="ti-helmet" label="Obras ativas" value={kpis.countObrasAtivas} />
+                            {operacional?.disponivel && (
+                                <>
+                                    <OperationalRow icon="ti-packages" label="Estoque disponível"
+                                        value={valorOuTraco(operacional.valor_estoque)}
+                                        detail={`${operacional.quantidade_estoque} un. em ${operacional.itens_com_estoque} itens`} />
+                                    <OperationalRow icon="ti-tool" label="Equipamentos em estoque"
+                                        value={valorOuTraco(operacional.valor_equipamentos)} />
+                                    <OperationalRow icon="ti-calendar" label="Locações mensais"
+                                        value={valorOuTraco(operacional.valor_locacao_mensal)} />
+                                </>
+                            )}
+                            <OperationalRow icon="ti-gas-station" label="Gasto com combustível"
+                                value={valorOuTraco(hk?.combustivel_mes)} detail="No mês" />
+                            <OperationalRow icon="ti-tools-kitchen-2" label="Gasto com alimentação"
+                                value={valorOuTraco(hk?.alimentacao_mes)} detail="No mês" />
+                        </dl>
+                    </section>
                 <div className="db-section db-activity-col">
                     <div className="db-section-header">
-                        <h2 className="db-section-title">Atividade Recente</h2>
+                        <h2 className="db-section-title"><i className="ti ti-clock" aria-hidden="true" /> Atividade recente</h2>
                     </div>
                     {activityFeed.length === 0 ? (
                         <div className="db-card">
@@ -737,7 +752,9 @@ export default function Dashboard() {
                         </div>
                     )}
                 </div>
-            </div>
+                </div>
+            )}
+            </main>
         </div>
     );
 }

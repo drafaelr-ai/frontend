@@ -357,16 +357,36 @@ describe('diário agrupado por dia', () => {
     it('junta as atividades do mesmo dia num cartão só', async () => {
         await abrirLista();
 
-        const dia9 = screen.getByRole('button', { name: 'Abrir PDF do diário de 09/12/2026' });
+        const dia9 = screen.getByRole('button', { name: /^09\/12\/2026/ });
         expect(dia9).toHaveTextContent('2 atividades');
         expect(dia9).toHaveTextContent('3');
-        const dia8 = screen.getByRole('button', { name: 'Abrir PDF do diário de 08/12/2026' });
+        const dia8 = screen.getByRole('button', { name: /^08\/12\/2026/ });
         expect(dia8).toHaveTextContent('1 atividade');
 
         // Um cartão por dia, não um por atividade.
         expect(screen.getAllByRole('button', { name: /Abrir PDF do diário de/ })).toHaveLength(2);
         // E as atividades continuam ali dentro, cada uma clicável.
         expect(screen.getByText('Ferragem da rampa')).toBeVisible();
+    });
+
+    it('recolhe e expande uma data sem afetar as outras ou abrir o PDF', async () => {
+        await abrirLista();
+
+        const dia9 = screen.getByRole('button', { name: /^09\/12\/2026/ });
+        const atividade = screen.getByRole('heading', { name: 'Ferragem da rampa' });
+        expect(dia9).toHaveAttribute('aria-expanded', 'true');
+
+        fireEvent.click(dia9);
+        expect(dia9).toHaveAttribute('aria-expanded', 'false');
+        expect(atividade).not.toBeVisible();
+        expect(screen.getByText(DESCRICAO_DO_DIA)).not.toBeVisible();
+        expect(screen.getByRole('heading', { name: 'Baldrame' })).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Abrir PDF do diário de 09/12/2026' })).toBeEnabled();
+        expect(fetchWithAuthTimeout).not.toHaveBeenCalled();
+
+        fireEvent.click(dia9);
+        expect(dia9).toHaveAttribute('aria-expanded', 'true');
+        expect(atividade).toBeVisible();
     });
 
     it('a descrição do dia aparece uma vez, e a atividade mostra o que é dela', async () => {
@@ -380,10 +400,12 @@ describe('diário agrupado por dia', () => {
         expect(screen.getByText(/Equipe A/)).toBeVisible();
     });
 
-    it('clicar no dia abre o PDF daquele dia', async () => {
+    it('abre o PDF do dia mesmo quando a data está recolhida', async () => {
         await abrirLista();
         fetchWithAuthTimeout.mockResolvedValue(respostaPdf());
 
+        const dia9 = screen.getByRole('button', { name: /^09\/12\/2026/ });
+        fireEvent.click(dia9);
         fireEvent.click(screen.getByRole('button', { name: 'Abrir PDF do diário de 09/12/2026' }));
 
         await waitFor(() => expect(fetchWithAuthTimeout).toHaveBeenCalled());
@@ -392,6 +414,7 @@ describe('diário agrupado por dia', () => {
         expect(new URL(url).search).toBe('?data_inicio=2026-12-09&data_fim=2026-12-09');
 
         await waitFor(() => expect(window.open).toHaveBeenCalled());
+        expect(dia9).toHaveAttribute('aria-expanded', 'false');
         const [urlAberta, alvo] = window.open.mock.calls[0];
         expect(urlAberta).toBe(urlsCriadas[urlsCriadas.length - 1].url);
         expect(alvo).toBe('_blank');

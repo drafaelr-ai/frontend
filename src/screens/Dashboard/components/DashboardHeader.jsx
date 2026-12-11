@@ -14,7 +14,7 @@ function getInitials(user) {
     return name[0]?.toUpperCase() ?? '?';
 }
 
-export default function DashboardHeader() {
+export default function DashboardHeader({ tela, onFinanceiro }) {
     const { user, logout, onBackToSelector, onNavigateBack } = useAuth();
     const [open, setOpen] = useState(false);
     const wrapRef = useRef(null);
@@ -48,7 +48,7 @@ export default function DashboardHeader() {
     }
 
     return (
-        <header className="dh-root">
+        <header className={`dh-root${tela ? ' dh-sidebar' : ''}`}>
             <button
                 type="button"
                 className="dh-left dh-brand-button"
@@ -59,8 +59,23 @@ export default function DashboardHeader() {
                 <img src="/obraly-mark.png" alt="" className="dh-logo-mark" />
                 <span className="dh-logo">Obraly</span>
             </button>
+            {tela && (
+                <nav className="dh-navigation" aria-label="Navegação de obras">
+                    <a href="#dashboard" aria-current={tela === 'dashboard' ? 'page' : undefined}>
+                        <i className="ti ti-layout-dashboard" aria-hidden="true" /> Dashboard
+                    </a>
+                    <a href="#obras" aria-current={tela === 'obras' ? 'page' : undefined}>
+                        <i className="ti ti-helmet" aria-hidden="true" /> Obras
+                    </a>
+                    {onFinanceiro && (
+                        <button type="button" onClick={onFinanceiro}>
+                            <i className="ti ti-coins" aria-hidden="true" /> Financeiro
+                        </button>
+                    )}
+                </nav>
+            )}
             <div className="dh-right">
-                <ModuleBackButton onClick={onNavigateBack} tone="light" />
+                <ModuleBackButton onClick={onNavigateBack} tone={tela ? 'dark' : 'light'} />
                 <button
                     onClick={onBackToSelector}
                     className="dh-modules-button module-selector-button"

@@ -457,7 +457,7 @@ function App() {
                 {user
                     ? (obraParams.get('obra')
                         ? <ObraDetalhe moduleMode="obras" />
-                        : <Dashboard />)
+                        : <Dashboard podeAcessarFinanceiro={getAllowedModules(user).includes('financeiro')} />)
                     : <LoginScreen onBack={handleBackToSelector} />}
             </AuthContext.Provider>
         </>
