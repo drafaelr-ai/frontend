@@ -960,6 +960,7 @@
 }
 
 .db-budget-overrun {
+    --budget-limit: 100%;
     position: relative;
     height: 10px;
     margin: 14px 0 22px;
