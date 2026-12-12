@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useContext, useRef } from 'react';
 import { AuthContext } from '../../auth/AuthContext';
 import { frotaApi } from './frotaApi';
+import useAtualizarAbastecimento from './useAtualizarAbastecimento';
 import { logger } from '../../utils/logger';
 import { notify, confirmDialog } from '../../utils/notify';
 import { brl, brlShort, dataBR } from './frotaFormat';
@@ -26,7 +27,8 @@ export default function RecargaPostos() {
     const [resumo, setResumo] = useState(null);
     const [recargas, setRecargas] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [erro, setErro] = useState(null);
+    const [erroSaldo, setErroSaldo] = useState(null);
+    const [erroRecargas, setErroRecargas] = useState(null);
     const [modalRecarga, setModalRecarga] = useState(null);   // null | {} | posto
     const [extratoPosto, setExtratoPosto] = useState(null);
     const [modalPosto, setModalPosto] = useState(null);       // null | {} | posto
@@ -37,10 +39,9 @@ export default function RecargaPostos() {
     const [salvandoSaldo, setSalvandoSaldo] = useState(false);
     const reqIdRef = useRef(0);
 
-    const carregar = useCallback(async () => {
+    const carregar = useCallback(async ({ silencioso = false } = {}) => {
         const reqId = ++reqIdRef.current;
-        setLoading(true);
-        setErro(null);
+        if (!silencioso) setLoading(true);
         try {
             const [sRes, rRes] = await Promise.allSettled([
                 frotaApi.saldosPostos(), frotaApi.recargasPostos(),
@@ -49,30 +50,25 @@ export default function RecargaPostos() {
             if (sRes.status === 'fulfilled') {
                 setSaldos(Array.isArray(sRes.value?.postos) ? sRes.value.postos : []);
                 setResumo(sRes.value?.resumo || null);
+                setErroSaldo(null);
+            } else {
+                setErroSaldo(sRes.reason?.message || 'Falha ao consultar o saldo.');
+                logger.error('Frota saldo dos postos', sRes.reason);
             }
             if (rRes.status === 'fulfilled') {
                 setRecargas(Array.isArray(rRes.value) ? rRes.value : []);
+                setErroRecargas(null);
+            } else {
+                setErroRecargas(rRes.reason?.message || 'Falha ao consultar as recargas.');
+                logger.error('Frota recargas dos postos', rRes.reason);
             }
-            // Falha tem de ficar distinta de "não há nada": a tabela afirmando
-            // que não existe posto cadastrado quando a busca falhou é mentira —
-            // e é o que se vê na janela em que o frontend já subiu e a API não.
-            const falha = [sRes, rRes].find(r => r.status === 'rejected');
-            if (falha) {
-                const msg = falha.reason?.message || 'Erro ao carregar o saldo dos postos.';
-                logger.error('Frota recarga de postos', falha.reason);
-                setErro(msg);
-                notify.error(msg);
-            }
-        } catch (e) {
-            logger.error('Frota recarga de postos', e);
-            setErro(e.message || 'Erro ao carregar o saldo dos postos.');
-            notify.error(e.message || 'Erro ao carregar o saldo dos postos.');
         } finally {
             if (reqIdRef.current === reqId) setLoading(false);
         }
     }, []);
 
     useEffect(() => { carregar(); }, [carregar]);
+    useAtualizarAbastecimento(carregar, !loading);
 
     const abrirEdicao = (p) => {
         setEditando(p.posto_id);
@@ -156,6 +152,10 @@ export default function RecargaPostos() {
                         <i className="ti ti-building-store" /> Saldo por posto
                     </div>
                     <div className="frota-card-actions">
+                        <button className="frota-btn frota-btn-secondary frota-btn-sm"
+                            onClick={() => carregar()} disabled={loading}>
+                            <i className="ti ti-refresh" aria-hidden="true" /> Atualizar saldos
+                        </button>
                         {ehGestor && (
                             <>
                                 <button className="frota-btn frota-btn-secondary frota-btn-sm"
@@ -170,7 +170,12 @@ export default function RecargaPostos() {
                         )}
                     </div>
                 </div>
-                {loading ? <div className="frota-loading">Carregando…</div> : (
+                {erroSaldo && saldos.length > 0 && (
+                    <div className="frota-callout frota-callout-warning" role="status">
+                        O saldo exibido pode estar desatualizado. {erroSaldo}
+                    </div>
+                )}
+                {loading && saldos.length === 0 ? <div className="frota-loading">Carregando…</div> : (
                     <div className="frota-table-wrap">
                         <table className="frota-table">
                             <thead>
@@ -185,16 +190,8 @@ export default function RecargaPostos() {
                             <tbody>
                                 {saldos.length === 0 && (
                                     <tr><td colSpan={6} className="frota-empty">
-                                        {erro ? (
-                                            <>
-                                                Não foi possível carregar o saldo dos postos: {erro}
-                                                <div style={{ marginTop: 10 }}>
-                                                    <button className="frota-btn frota-btn-secondary frota-btn-sm"
-                                                        onClick={carregar}>
-                                                        <i className="ti ti-refresh" /> Tentar de novo
-                                                    </button>
-                                                </div>
-                                            </>
+                                        {erroSaldo ? (
+                                            <>Não foi possível carregar o saldo dos postos. {erroSaldo}</>
                                         ) : (
                                             <>
                                                 Nenhum posto cadastrado. Use "Novo posto" e depois
@@ -316,7 +313,7 @@ export default function RecargaPostos() {
                     <i className="ti ti-info-circle" /> Clique no saldo para informar quanto
                     o posto diz que você tem — o sistema grava a diferença como ajuste, sem
                     apagar o histórico, e o saldo continua caindo sozinho a cada
-                    abastecimento lançado naquele posto.
+                    abastecimento lançado naquele posto. Veja os descontos no extrato de cada posto.
                 </div>
                 {!!semLitros && (
                     <div className="frota-callout frota-callout-warning">
@@ -333,10 +330,15 @@ export default function RecargaPostos() {
             <div className="frota-card">
                 <div className="frota-card-head">
                     <div className="frota-card-title">
-                        <i className="ti ti-history" /> Últimos movimentos
+                        <i className="ti ti-history" /> Recargas e ajustes recentes
                     </div>
                 </div>
-                {loading ? <div className="frota-loading">Carregando…</div> : (
+                {erroRecargas && recargas.length > 0 && (
+                    <div className="frota-callout frota-callout-warning" role="status">
+                        As recargas exibidas podem estar desatualizadas. {erroRecargas}
+                    </div>
+                )}
+                {loading && recargas.length === 0 ? <div className="frota-loading">Carregando…</div> : (
                     <div className="frota-table-wrap">
                         <table className="frota-table">
                             <thead>
@@ -349,7 +351,7 @@ export default function RecargaPostos() {
                             <tbody>
                                 {recargas.length === 0 && (
                                     <tr><td colSpan={7} className="frota-empty">
-                                        {erro ? 'Não foi possível carregar os movimentos.'
+                                        {erroRecargas ? 'Não foi possível carregar os movimentos.'
                                             : 'Nenhum movimento lançado.'}
                                     </td></tr>
                                 )}

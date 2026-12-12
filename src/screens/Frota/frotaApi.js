@@ -94,9 +94,9 @@ export const frotaApi = {
 
     // recarga: saldo pré-pago na conta de cada posto
     saldosPostos: (params = '') =>
-        fetchWithAuth(`${base}/postos-combustivel/saldos${params}`).then(j),
+        fetchWithAuth(`${base}/postos-combustivel/saldos${params}`, { cache: 'no-store' }).then(j),
     recargasPostos: (params = '') =>
-        fetchWithAuth(`${base}/postos-combustivel/recargas${params}`).then(j),
+        fetchWithAuth(`${base}/postos-combustivel/recargas${params}`, { cache: 'no-store' }).then(j),
     criarRecargaPosto: (postoId, body) =>
         fetchWithAuth(`${base}/postos-combustivel/${postoId}/recargas`, {
             method: 'POST', body: JSON.stringify(body),
@@ -106,7 +106,7 @@ export const frotaApi = {
             method: 'DELETE',
         }).then(j),
     extratoPosto: (postoId, params = '') =>
-        fetchWithAuth(`${base}/postos-combustivel/${postoId}/extrato${params}`).then(j),
+        fetchWithAuth(`${base}/postos-combustivel/${postoId}/extrato${params}`, { cache: 'no-store' }).then(j),
     // O operador informa o saldo que o posto diz que ele tem; a API grava a
     // diferença como ajuste, mantendo o saldo derivado dos movimentos.
     ajustarSaldoPosto: (postoId, body) =>

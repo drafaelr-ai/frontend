@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useContext, useRef } from 'rea
 import Modal from '../Modal/Modal';
 import { AuthContext } from '../../auth/AuthContext';
 import { frotaApi } from '../../screens/Frota/frotaApi';
+import useAtualizarAbastecimento from '../../screens/Frota/useAtualizarAbastecimento';
 import { logger } from '../../utils/logger';
 import { notify, confirmDialog } from '../../utils/notify';
 import { brl, dataBR, placaBR } from '../../screens/Frota/frotaFormat';
@@ -29,11 +30,10 @@ export default function ExtratoPostoModal({ isOpen, posto, onClose, onChanged })
     const reqIdRef = useRef(0);
     const postoId = posto?.posto_id ?? posto?.id;
 
-    const carregar = useCallback(async () => {
+    const carregar = useCallback(async ({ silencioso = false } = {}) => {
         if (!isOpen || !postoId) return;
         const reqId = ++reqIdRef.current;
-        setLoading(true);
-        setErro(null);
+        if (!silencioso) setLoading(true);
         try {
             const params = new URLSearchParams();
             if (de) params.set('de', de);
@@ -42,17 +42,19 @@ export default function ExtratoPostoModal({ isOpen, posto, onClose, onChanged })
             const resposta = await frotaApi.extratoPosto(postoId, qs);
             if (reqIdRef.current !== reqId) return;
             setDados(resposta);
+            setErro(null);
         } catch (e) {
             if (reqIdRef.current !== reqId) return;
             logger.error('extrato do posto', e);
             setErro(e.message || 'Erro ao carregar o extrato.');
-            notify.error(e.message || 'Erro ao carregar o extrato.');
+            if (!silencioso) notify.error(e.message || 'Erro ao carregar o extrato.');
         } finally {
             if (reqIdRef.current === reqId) setLoading(false);
         }
     }, [isOpen, postoId, de, ate]);
 
     useEffect(() => { carregar(); }, [carregar]);
+    useAtualizarAbastecimento(carregar, isOpen && !!postoId && !loading);
     useEffect(() => {
         if (isOpen) return;
         // Invalida o que estiver em voo: o modal pode reabrir em outro posto
@@ -129,7 +131,16 @@ export default function ExtratoPostoModal({ isOpen, posto, onClose, onChanged })
                     value={de} onChange={e => setDe(e.target.value)} aria-label="De" title="De" />
                 <input className="frota-inp" type="date" style={{ maxWidth: 150 }}
                     value={ate} onChange={e => setAte(e.target.value)} aria-label="Até" title="Até" />
+                <button className="frota-btn frota-btn-secondary frota-btn-sm"
+                    onClick={() => carregar()} disabled={loading}>
+                    <i className="ti ti-refresh" aria-hidden="true" /> Atualizar extrato
+                </button>
             </div>
+            {erro && dados && (
+                <div className="frota-callout frota-callout-warning" role="status">
+                    O extrato pode estar desatualizado. {erro}
+                </div>
+            )}
 
             {loading ? <div className="frota-loading">Carregando…</div> : (
                 <div className="frota-table-wrap">
